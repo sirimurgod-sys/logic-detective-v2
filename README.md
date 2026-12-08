@@ -1,11 +1,12 @@
-# CircuitCheck – Stage 1
+# CircuitCheck – Stages 1 and 2
 
 **Automated Digital Circuit Verification, Diagnosis and Restricted Repair System**
 
 Stage 1 delivers the foundational Python data model, strict BENCH parser, circuit
-validation, structural indexes, topological ordering, sample circuits, and pytest
-tests. It intentionally does **not** implement simulation, test-vector generation,
-fault diagnosis, repair, or a GUI.
+validation, structural indexes, and topological ordering. Stage 2 adds binary gate
+evaluation, topological circuit simulation, exhaustive test-vector generation, and
+expected-output generation. Fault diagnosis, repair, and a GUI remain out of scope
+for these completed stages.
 
 The eventual methodology is:
 
@@ -35,16 +36,24 @@ CircuitCheck/
 │   │   ├── signal.py
 │   │   ├── gate.py
 │   │   └── circuit.py
-│   └── parser/
+│   ├── parser/
+│   │   ├── __init__.py
+│   │   └── bench_parser.py
+│   └── simulation/
 │       ├── __init__.py
-│       └── bench_parser.py
+│       ├── logic.py
+│       ├── simulator.py
+│       └── vectors.py
 ├── tests/
 │   ├── test_core.py
-│   └── parser/test_bench_parser.py
+│   ├── parser/test_bench_parser.py
+│   └── simulation/
 ├── datasets/samples/
 │   ├── half_adder.bench
 │   └── full_adder.bench
-└── docs/implementation_strategy.md
+└── docs/
+    ├── implementation_strategy.md
+    └── stage2_implementation.md
 ```
 
 ## Windows 11 setup (PowerShell)
@@ -151,3 +160,50 @@ supported. Malformed statements are rejected rather than silently skipped.
 Stage 1 is only the foundational architecture and BENCH parser. The later
 verification, diagnosis, restricted-repair, and independent re-verification stages
 will be implemented separately, without changing the project's stated objectives.
+
+## Stage 2 – Simulation and test vectors
+
+Stage 2 adds simulation as a separate package. The Stage 1 core model, BENCH
+parser, and their public interfaces remain unchanged.
+
+### Stage 2 API
+
+```python
+from circuitcheck import BenchParser
+from circuitcheck.simulation import (
+    CircuitSimulator,
+    generate_test_vectors,
+    generate_expected_outputs,
+)
+
+circuit = BenchParser.parse_file("datasets/samples/half_adder.bench")
+result = CircuitSimulator.simulate(circuit, {"A": True, "B": False})
+print({signal.name: value for signal, value in result.output_values.items()})
+
+vectors = generate_test_vectors(circuit)
+expected = generate_expected_outputs(circuit, vectors)
+```
+
+- `evaluate_gate(gate, input_values)` evaluates any Stage 1 supported gate.
+- `CircuitSimulator.simulate(circuit, input_values)` evaluates all gates in the
+  circuit's existing `topological_order` and returns immutable signal/output maps.
+- Input assignments must include every primary input exactly once and use actual
+  `bool` values; missing, unexpected, duplicate, or non-boolean assignments fail.
+- `generate_test_vectors(circuit, max_vectors=65_536)` generates exhaustive binary
+  vectors in primary-input declaration order. The limit prevents unbounded
+  exponential generation; increase it explicitly when appropriate.
+- `validate_test_vectors(circuit, vectors)` checks and simulates each vector.
+- `generate_expected_outputs(circuit, vectors)` associates each vector with its
+  expected primary-output values.
+
+Stage 2 does not implement fault injection, fault diagnosis, ranking, repair, or
+repair verification. Those remain later project stages.
+
+### Run the combined test suite
+
+```powershell
+python -m pytest
+```
+
+When running directly from a source checkout without installing the package, use
+`$env:PYTHONPATH = "src"` before `python -m pytest` in PowerShell.
