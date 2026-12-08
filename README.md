@@ -1,12 +1,15 @@
-# CircuitCheck – Stages 1 and 2
+# CircuitCheck – Stages 1, 2 and 3
 
 **Automated Digital Circuit Verification, Diagnosis and Restricted Repair System**
 
 Stage 1 delivers the foundational Python data model, strict BENCH parser, circuit
 validation, structural indexes, and topological ordering. Stage 2 adds binary gate
-evaluation, topological circuit simulation, exhaustive test-vector generation, and
-expected-output generation. Fault diagnosis, repair, and a GUI remain out of scope
-for these completed stages.
+evaluation, topological circuit simulation, exhaustive/random/pattern-based test-
+vector generation, golden expected-output generation, golden/faulty circuit
+comparison, and structural backtracing. Stage 3 adds lightweight single-gate
+substitution diagnosis, suspect intersection, distinguishing-vector generation,
+SCOAP-inspired ranking, evidence reporting, and restricted repair with fresh-vector
+re-verification. A GUI and advanced/formal diagnosis remain future work.
 
 The eventual methodology is:
 
@@ -39,21 +42,41 @@ CircuitCheck/
 │   ├── parser/
 │   │   ├── __init__.py
 │   │   └── bench_parser.py
-│   └── simulation/
+│   ├── simulation/
+│   │   ├── __init__.py
+│   │   ├── logic.py
+│   │   ├── simulator.py
+│   │   ├── vectors.py
+│   │   └── comparison.py
+│   ├── tracing/
+│   │   ├── __init__.py
+│   │   └── backtracer.py
+│   ├── diagnosis/
+│   │   ├── __init__.py
+│   │   ├── cpt.py
+│   │   ├── hypotheses.py
+│   │   ├── distinguishing_vectors.py
+│   │   ├── ranking.py
+│   │   ├── engine.py
+│   │   └── report.py
+│   └── repair/
 │       ├── __init__.py
-│       ├── logic.py
-│       ├── simulator.py
-│       └── vectors.py
+│       └── engine.py
 ├── tests/
 │   ├── test_core.py
 │   ├── parser/test_bench_parser.py
-│   └── simulation/
+│   ├── simulation/
+│   ├── tracing/
+│   ├── diagnosis/
+│   └── repair/
 ├── datasets/samples/
 │   ├── half_adder.bench
 │   └── full_adder.bench
 └── docs/
     ├── implementation_strategy.md
-    └── stage2_implementation.md
+    ├── stage2_implementation.md
+    ├── stage2_7_backtracing.md
+    └── stage3_diagnosis.md
 ```
 
 ## Windows 11 setup (PowerShell)
@@ -157,14 +180,12 @@ supported. Malformed statements are rejected rather than silently skipped.
 
 ## Scope boundary
 
-Stage 1 is only the foundational architecture and BENCH parser. The later
-verification, diagnosis, restricted-repair, and independent re-verification stages
-will be implemented separately, without changing the project's stated objectives.
+Stage 1 is only the foundational architecture and BENCH parser. Stage 2 and Stage 3 extend this foundation in separate packages without changing
+the Stage 1 circuit representation or BENCH parser interfaces.
 
 ## Stage 2 – Simulation and test vectors
 
-Stage 2 adds simulation as a separate package. The Stage 1 core model, BENCH
-parser, and their public interfaces remain unchanged.
+Stage 2 adds simulation, vector generation and comparison as separate modules. The Stage 1 core model, BENCH parser, and their public interfaces remain unchanged.
 
 ### Stage 2 API
 
@@ -174,6 +195,9 @@ from circuitcheck.simulation import (
     CircuitSimulator,
     generate_test_vectors,
     generate_expected_outputs,
+    generate_random_test_vectors,
+    generate_pattern_test_vectors,
+    compare_circuits,
 )
 
 circuit = BenchParser.parse_file("datasets/samples/half_adder.bench")
@@ -195,9 +219,19 @@ expected = generate_expected_outputs(circuit, vectors)
 - `validate_test_vectors(circuit, vectors)` checks and simulates each vector.
 - `generate_expected_outputs(circuit, vectors)` associates each vector with its
   expected primary-output values.
+- `generate_random_test_vectors(circuit, num_vectors, seed=None)` generates
+  unique random vectors without replacement; a fixed seed is reproducible.
+- `generate_pattern_test_vectors(circuit)` generates all-zero, all-one,
+  alternating, walking-1, and walking-0 patterns, removing duplicates.
+- `compare_circuits(reference, faulty, vectors)` applies identical vectors to
+  both circuits and records passing/failing cases, expected/actual outputs, and
+  the exact primary outputs that mismatch. Both circuits must expose matching
+  primary-input and primary-output signal sets.
 
 Stage 2 does not implement fault injection, fault diagnosis, ranking, repair, or
-repair verification. Those remain later project stages.
+repair verification. Comparison mismatch outputs can be passed to the existing
+structural backtracer to inspect their upstream dependencies. Structural backtracing is included in Stage 2.7, but it does
+not identify faulty gates or rank candidates. Those remain later project stages.
 
 ### Run the combined test suite
 
@@ -207,3 +241,93 @@ python -m pytest
 
 When running directly from a source checkout without installing the package, use
 `$env:PYTHONPATH = "src"` before `python -m pytest` in PowerShell.
+
+## Stage 2.7 – Backward structural tracing
+
+Backward tracing is implemented as a separate `circuitcheck.tracing` package;
+no Stage 1 source files or interfaces are changed.
+
+```python
+from circuitcheck import BenchParser
+from circuitcheck.tracing import Backtracer
+
+circuit = BenchParser.parse_file("datasets/samples/full_adder.bench")
+trace = Backtracer(circuit).trace_output("COUT")
+print("Trace gates:", [gate.output.name for gate in trace.gates])
+print("Reached primary inputs:", [signal.name for signal in trace.primary_inputs])
+```
+
+- `Backtracer(circuit).trace_output(output)` traces from a declared primary output.
+- `Backtracer(circuit).trace_signal(signal)` traces from any known circuit signal,
+  including internal nets and primary inputs.
+- `BacktraceResult.steps` records first-visit order, driver gate, depth, and the
+  parent signal through which each signal was reached.
+- `BacktraceResult.gates` lists the contributing gates in deterministic,
+  depth-first order; `primary_inputs` lists reached primary inputs.
+- Shared fan-in signals are visited once. Unknown signals and non-output targets
+  passed to `trace_output` raise `BacktraceError`.
+
+This operation returns a **structural fan-in cone**. It identifies logic that
+can influence the selected signal; it does not determine whether any gate is
+faulty, rank candidates, or establish causality from a failing test vector.
+Those tasks remain in the later DETECT/TRACE/RANK/DIAGNOSE workflow.
+
+## Stage 3 – Lightweight fault diagnosis
+
+Stage 3 adds a transparent diagnosis layer over Stage 2 comparison evidence and
+Stage 2.7 structural backtracing. It supports single-gate substitutions among
+arity-compatible supported gate types.
+
+```python
+from circuitcheck.diagnosis import diagnose, render_diagnosis_report
+
+result = diagnose(reference_circuit, faulty_circuit, test_vectors)
+print(render_diagnosis_report(result))
+print([hypothesis.label for hypothesis in result.remaining_hypotheses])
+```
+
+The diagnosis package provides:
+
+- `run_cpt()` and `intersect_suspects()` for mismatch-seeded structural tracing
+  and suspect intersection.
+- `generate_gate_substitution_hypotheses()` for supported gate-substitution
+  candidate models.
+- `generate_distinguishing_vectors()` for bounded exhaustive, greedy selection
+  of vectors that separate competing predicted output behaviours. This is a
+  lightweight DTPG-inspired implementation, not industrial diagnostic ATPG.
+- `rank_gates()` for simplified SCOAP-inspired controllability/observability
+  ranking. It is not the complete SCOAP algorithm.
+- `diagnose()` to integrate comparison, tracing, ranking, distinguishing-vector
+  selection, and hypothesis assessment against observed faulty-circuit outputs.
+- `render_diagnosis_report()` for evidence-based Markdown reporting. It can
+  optionally include a repair result.
+
+### Restricted repair and re-verification
+
+```python
+from circuitcheck.repair import attempt_repair
+
+repair = attempt_repair(
+    reference_circuit,
+    faulty_circuit,
+    suspect_signals=["n3"],
+    training_vectors=test_vectors,
+    fresh_vector_count=32,
+    seed=2026,
+)
+if repair.accepted:
+    repaired_circuit = repair.repaired_circuit
+```
+
+Repair is limited to one gate substitution per candidate. A candidate must
+match the golden circuit on the training vectors and on unique fresh vectors
+that are explicitly excluded from the training set. The system accepts a
+repair only when exactly one candidate passes. If the training set already
+covers the complete input space, no fresh unique vectors remain and repair is
+not accepted by this sampled-verification workflow. Passing sampled vectors is
+not a formal equivalence proof.
+
+See [`docs/stage3_diagnosis.md`](docs/stage3_diagnosis.md) for algorithms,
+assumptions, limitations, and the complete Stage 3 API. Stage 3 does not
+implement multiple simultaneous fault solving, complete SCOAP, SAT-based
+formal diagnosis, or sequential-circuit diagnosis.

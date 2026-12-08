@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "circuitcheck"
-version = "0.2.0"
-description = "Combinational circuit model, BENCH parser, simulation, and test vectors"
+version = "0.3.0"
+description = "Combinational circuit verification, fault diagnosis, and restricted repair"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }

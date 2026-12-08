@@ -75,3 +75,98 @@ def test_incomplete_and_non_vector_inputs_are_rejected():
 def test_test_vector_rejects_non_boolean_assignments():
     with pytest.raises(TestVectorError, match="boolean"):
         TestVector(((Signal("A"), 1),))
+
+
+def test_random_vectors_are_unique_reproducible_and_width_correct():
+    from circuitcheck.simulation import generate_random_test_vectors
+
+    circuit = BenchParser.parse_text("""
+        INPUT(A)
+        INPUT(B)
+        INPUT(C)
+        OUTPUT(Y)
+        Y = XOR(A, B, C)
+    """)
+    first = generate_random_test_vectors(circuit, 6, seed=17)
+    second = generate_random_test_vectors(circuit, 6, seed=17)
+    assert first == second
+    assert len(first) == 6
+    assert len({tuple(vector.as_dict().values()) for vector in first}) == 6
+    assert all(len(vector.assignments) == 3 for vector in first)
+
+
+def test_random_vectors_reject_invalid_count_and_excess_unique_request():
+    from circuitcheck.simulation import generate_random_test_vectors
+
+    circuit = BenchParser.parse_text("INPUT(A)\nOUTPUT(Y)\nY=BUF(A)")
+    with pytest.raises(ValueError, match="non-negative integer"):
+        generate_random_test_vectors(circuit, -1)
+    with pytest.raises(ValueError, match="non-negative integer"):
+        generate_random_test_vectors(circuit, True)
+    with pytest.raises(TestVectorError, match="only 2 combinations"):
+        generate_random_test_vectors(circuit, 3, seed=1)
+    with pytest.raises(ValueError, match="seed"):
+        generate_random_test_vectors(circuit, 1, seed=1.5)
+
+
+def test_random_generation_supports_zero_vectors_and_zero_input_circuit():
+    from circuitcheck import Circuit
+    from circuitcheck.simulation import generate_random_test_vectors
+
+    assert generate_random_test_vectors(Circuit([], [], []), 1, seed=4)[0].assignments == ()
+    assert generate_random_test_vectors(Circuit([], [], []), 0) == ()
+
+
+def test_pattern_vectors_cover_standard_patterns_without_duplicates():
+    from circuitcheck.simulation import generate_pattern_test_vectors
+
+    circuit = BenchParser.parse_text("""
+        INPUT(A)
+        INPUT(B)
+        INPUT(C)
+        OUTPUT(Y)
+        Y = AND(A, B, C)
+    """)
+    vectors = generate_pattern_test_vectors(circuit)
+    patterns = [tuple(vector.as_dict().values()) for vector in vectors]
+    assert patterns[:4] == [
+        (False, False, False),
+        (True, True, True),
+        (False, True, False),
+        (True, False, True),
+    ]
+    assert (True, False, False) in patterns
+    assert (False, True, True) in patterns
+    assert (False, False, True) in patterns
+    assert (True, True, False) in patterns
+    assert len(patterns) == len(set(patterns))
+    assert all(len(pattern) == 3 for pattern in patterns)
+
+
+def test_pattern_generation_deduplicates_small_width_patterns():
+    from circuitcheck.simulation import generate_pattern_test_vectors
+
+    one_input = BenchParser.parse_text("INPUT(A)\nOUTPUT(Y)\nY=BUF(A)")
+    vectors = generate_pattern_test_vectors(one_input)
+    assert [tuple(vector.as_dict().values()) for vector in vectors] == [
+        (False,), (True,)
+    ]
+
+    from circuitcheck import Circuit
+    assert len(generate_pattern_test_vectors(Circuit([], [], []))) == 1
+
+
+def test_random_generation_handles_input_spaces_larger_than_platform_sequence_limit():
+    from circuitcheck import Circuit, Gate, GateType, Signal
+    from circuitcheck.simulation import generate_random_test_vectors
+
+    inputs = [Signal(f"I{index}") for index in range(65)]
+    circuit = Circuit(
+        primary_inputs=inputs,
+        primary_outputs=[Signal("Y")],
+        gates=[Gate.create(GateType.BUF, "Y", ["I0"])],
+    )
+    vectors = generate_random_test_vectors(circuit, 3, seed=12)
+    assert len(vectors) == 3
+    assert len({tuple(vector.as_dict().values()) for vector in vectors}) == 3
+    assert all(len(vector.assignments) == 65 for vector in vectors)

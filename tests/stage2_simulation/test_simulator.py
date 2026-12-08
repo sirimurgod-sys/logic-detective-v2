@@ -77,3 +77,21 @@ def test_simulates_full_adder_for_all_eight_combinations():
                 assert result.get_value("COUT") is (
                     (a and b) or (a and carry_in) or (b and carry_in)
                 )
+
+
+def test_simulation_result_contains_every_internal_signal_and_primary_output():
+    circuit = BenchParser.parse_text("""
+        INPUT(A)
+        INPUT(B)
+        OUTPUT(Y)
+        N1 = XOR(A, B)
+        N2 = NAND(A, B)
+        Y = AND(N1, N2)
+    """)
+    result = CircuitSimulator.simulate(circuit, {"A": True, "B": False})
+    assert result.get_value("A") is True
+    assert result.get_value("B") is False
+    assert result.get_value("N1") is True
+    assert result.get_value("N2") is True
+    assert result.get_value("Y") is True
+    assert dict(result.output_values) == {Signal("Y"): True}

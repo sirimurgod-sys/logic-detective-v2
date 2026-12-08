@@ -1,46 +1,67 @@
-# CircuitCheck Stage 2 – Implementation Notes
+# CircuitCheck Stage 2 – Simulation, Test Vectors and Comparison
 
 ## Compatibility decision
 
-Stage 2 was implemented against the actual Stage 1 source API:
+Stage 2 uses the existing Stage 1 source API without modifying it:
 
-- `Signal` is a frozen, ordered dataclass with a validated `name`.
-- `GateType` is the nine-member string enum: `AND`, `NAND`, `OR`, `NOR`, `XOR`,
-  `XNOR`, `NOT`, `BUF`, and `BUFF`.
-- `Gate` is a frozen dataclass with `gate_type`, `output`, and ordered `inputs`.
-- `Circuit` accepts `primary_inputs`, `primary_outputs`, and `gates`; it validates
-  and indexes the graph and exposes `topological_order`.
-- `BenchParser.parse_text` and `BenchParser.parse_file` return validated `Circuit`
-  instances.
+- `Signal` is a frozen, ordered dataclass with a validated name.
+- `GateType` contains `AND`, `NAND`, `OR`, `NOR`, `XOR`, `XNOR`, `NOT`, `BUF`, and `BUFF`.
+- `Gate` is an immutable primitive definition with one output and ordered inputs.
+- `Circuit` validates and indexes the graph and exposes its topological order.
+- `BenchParser` returns validated `Circuit` instances.
 
-No Stage 1 Python source file was modified. Stage 2 lives under
-`src/circuitcheck/simulation/` and imports the existing core types.
+No Stage 1 Python source file is changed by Stage 2.
 
-## Included functionality
+## Implemented functionality
 
-1. **Gate logic:** evaluates all nine supported primitives, including multi-input
-   AND-family, OR-family, and parity XOR/XNOR operations.
-2. **Circuit simulation:** accepts a complete primary-input assignment and
-   evaluates gates in `Circuit.topological_order`.
-3. **Test-vector generation:** exhaustively enumerates binary assignments in the
-   exact order of `Circuit.primary_inputs`.
-4. **Expected outputs:** simulates each vector and records only the declared
-   primary outputs while retaining the source vector association.
-5. **Validation:** rejects malformed assignments and protects exhaustive
-   generation with a configurable maximum-vector limit.
+1. **Gate logic:** evaluates all nine supported primitives, including multi-input AND-family, OR-family, and parity XOR/XNOR operations. Values are strict Python booleans.
+2. **Circuit simulation:** evaluates every gate in `Circuit.topological_order` and returns immutable maps for all simulated signals and declared primary outputs.
+3. **Exhaustive vectors:** enumerates every binary assignment in primary-input declaration order, subject to `max_vectors`.
+4. **Random vectors:** `generate_random_test_vectors(circuit, num_vectors, seed=None)` samples unique assignments without replacement. A fixed integer seed reproduces both selection and order. Requests larger than the input space raise `TestVectorError`.
+5. **Pattern vectors:** `generate_pattern_test_vectors(circuit)` emits all-zero, all-one, alternating, walking-1, and walking-0 patterns. Duplicate patterns at small input widths are removed while preserving first occurrence.
+6. **Vector validation:** checks that every vector supplies exactly the circuit's primary inputs and simulates successfully.
+7. **Golden outputs:** `generate_expected_outputs` simulates the reference circuit and associates its primary-output map with each source vector.
+8. **Golden/faulty comparison:** `compare_circuits(reference, faulty, vectors)` applies the same validated vectors to both circuits, compares primary outputs by signal name, and returns passing and failing cases. Each case preserves its input vector, expected outputs, actual outputs, and mismatching output signals. Both circuits must have matching primary-input and primary-output signal sets; declaration order may differ.
+9. **Structural backtracing:** the separate `circuitcheck.tracing` package traces backward from a primary output or known signal. A comparison case's `mismatching_outputs` can be passed to `Backtracer.trace_output` for structural fan-in inspection.
 
-## Deliberate boundaries
+## Public simulation API
 
-- Combinational circuits only, consistent with Stage 1.
-- Binary logic only; values are strict Python booleans.
-- Exhaustive vectors only; random, constrained, and ATPG vector generation are
-  outside this stage.
-- No fault injection, detection, tracing, ranking, diagnosis, or repair.
-- No changes to the Stage 1 parser grammar or circuit data model.
+```python
+from circuitcheck import BenchParser
+from circuitcheck.simulation import (
+    CircuitSimulator,
+    compare_circuits,
+    generate_expected_outputs,
+    generate_pattern_test_vectors,
+    generate_random_test_vectors,
+    generate_test_vectors,
+)
 
-## Determinism
+reference = BenchParser.parse_file("datasets/samples/half_adder.bench")
+vectors = generate_test_vectors(reference)
+expected = generate_expected_outputs(reference, vectors)
+random_vectors = generate_random_test_vectors(reference, 3, seed=42)
+pattern_vectors = generate_pattern_test_vectors(reference)
 
-Input-vector order follows primary-input declaration order. For each input, the
-binary sequence is `False` then `True`. Gate evaluation follows the circuit's
-existing stable topological order. Output maps follow primary-output declaration
-order.
+# `faulty` is another validated Circuit with the same input/output signal names.
+comparison = compare_circuits(reference, faulty, vectors)
+print(comparison.passed_count, comparison.failed_count)
+for case in comparison.failed_cases:
+    print(case.vector.as_dict(), case.expected_outputs,
+          case.actual_outputs, case.mismatching_outputs)
+```
+
+## Validation and determinism
+
+- Input-vector order follows primary-input declaration order.
+- Exhaustive enumeration uses `False` then `True` for each input.
+- Random generation is without replacement and deterministic for a fixed seed.
+- Pattern generation has a documented deterministic order and removes duplicates.
+- Simulation follows the circuit's stable topological order.
+- Output maps follow the circuit's primary-output declaration order.
+- Missing, unexpected, duplicate, or non-boolean assignments are rejected.
+- Random vector counts must be non-negative integers; excessive requests are rejected.
+
+## Deliberate Stage 2 boundaries
+
+Stage 2 does not implement fault injection, critical-path tracing, suspect intersection, controllability/observability ranking, diagnostic distinguishing vectors, fault diagnosis, automatic repair, or fresh-vector repair verification. Structural backtracing is not a diagnosis result. These belong to later stages in the agreed methodology.
