@@ -1,0 +1,9 @@
+* CircuitCheck Stage 1 sample: Half Adder
+INPUT(A)
+INPUT(B)
+
+OUTPUT(SUM)
+OUTPUT(CARRY)
+
+SUM = XOR(A, B)
+CARRY = AND(A, B)

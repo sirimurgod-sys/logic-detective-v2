@@ -1,0 +1,18 @@
+* CircuitCheck Stage 1 sample: Full Adder
+INPUT(A)
+INPUT(B)
+INPUT(CIN)
+
+OUTPUT(SUM)
+OUTPUT(COUT)
+
+* First half-adder stage
+P = XOR(A, B)
+G = AND(A, B)
+
+* Second half-adder stage
+SUM = XOR(P, CIN)
+H = AND(P, CIN)
+
+* Carry combination
+COUT = OR(G, H)
