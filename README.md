@@ -1,405 +1,152 @@
-# CircuitCheck – Stages 1, 2, 3 and 4
+# The Logic Detective
 
-**Automated Digital Circuit Verification, Diagnosis and Restricted Repair System**
+**Give it a golden circuit and a broken copy. It tells you which gate is faulty, proposes the repair, and checks that the repair works.**
 
-Stage 1 delivers the foundational Python data model, strict BENCH parser, circuit
-validation, structural indexes, and topological ordering. Stage 2 adds binary gate
-evaluation, topological circuit simulation, exhaustive/random/pattern-based test-
-vector generation, golden expected-output generation, golden/faulty circuit
-comparison, and structural backtracing. Stage 3 adds lightweight single-gate
-substitution diagnosis, suspect intersection, distinguishing-vector generation,
-SCOAP-inspired ranking, evidence reporting, and restricted repair with fresh-vector
-re-verification. A GUI and advanced/formal diagnosis remain future work.
+The Logic Detective (package name `circuitcheck`) is an automated verification, fault-diagnosis and repair pipeline for
+combinational digital circuits in ISCAS `.bench` format. It was built stage by stage; this repository keeps each stage as
+a tagged commit and joins them into one tool.
 
-The eventual methodology is:
+```
+DETECT -> TRACE -> RANK -> DISTINGUISH -> DIAGNOSE -> REPAIR -> VERIFY
+```
 
-**DETECT → TRACE → RANK → DISTINGUISH → DIAGNOSE → REPAIR → VERIFY**
+## Quick start (Windows 11, PowerShell)
 
-## Requirements
+```powershell
+git clone <your-repo-url> logic-detective
+cd logic-detective
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
 
-- Windows 11 (64-bit)
-- Python 3.12 or newer
-- PowerShell
-- Git (optional, for repository management)
+logic-detective demo adder4                       # break a circuit at random and let the detective find it
+logic-detective diagnose golden.bench broken.bench --html report.html
+pytest                                            # all stage tests + end-to-end tests
+```
 
-No third-party runtime dependency is required. `pytest` is used for development tests.
+Without installing, `python -m circuitcheck demo adder4` works from the repository root after `$env:PYTHONPATH="src"`.
+Python 3.12 or newer is required; there are no runtime dependencies.
+
+## What it does
+
+```
+logic-detective diagnose golden.bench broken.bench --html report.html --json result.json --repaired fixed.bench
+```
+
+```
+VERDICT: FAULT LOCALISED
+  location certainty: HIGH (one gate explains every observation; all other substitutions were contradicted; all 2^9 input combinations were observed)
+  faulty gate: gate fa2_p: golden XOR, behaves like XNOR
+  repair: replace fa2_p: XNOR -> XOR (in the faulty netlist)
+  verification: holdout 128/128, exhaustive equivalence PROVED  -> VERIFIED
+  cross-check vs netlist diff: agrees
+```
+
+`--html` writes a self-contained page with a circuit diagram (diagnosed gate in red, traced suspects in amber). A worked example is in
+[`docs/example/`](docs/example/).
+
+| Command | Purpose |
+|---|---|
+| `diagnose GOLDEN FAULTY` | Detect, locate, repair and verify. Options: `--report`, `--json`, `--html`, `--repaired`, `--seed`, `--exhaustive-max-inputs`, `--detection-vectors` |
+| `demo [CIRCUIT]` | Inject a random (or `--gate G --to TYPE`) fault, run the detective blind, and score it |
+| `inject GOLDEN -o OUT` | Write a faulty copy of a circuit |
+| `campaign [CIRCUITS...]` | Score the detective over many injected faults (`--all-faults`, `--jobs N`) |
+| `list` | Show the bundled benchmark circuits |
+
+Anywhere a circuit is expected you can pass a file path or the name of a bundled benchmark (`adder4`, `c17`, ...).
+
+Python API:
+
+```python
+from circuitcheck.pipeline import run_pipeline_files, render_summary
+result = run_pipeline_files("golden.bench", "broken.bench")
+print(result.verdict, result.fault_gates, result.repair_verified)
+print(render_summary(result))
+```
+
+## How the stages fit together
+
+| Stage | Package | What it contributes | Tests | Git tag |
+|---|---|---|---|---|
+| 1 | `core`, `parser` | Immutable circuit model, strict BENCH parser (and a writer) | `tests/stage1_core_parser` | `stage1` |
+| 2 | `simulation` | Gate logic, simulator, exhaustive / corner / walking / random vectors | `tests/stage2_simulation` | `stage2` |
+| 3 | `simulation`, `tracing`, `diagnosis` | Golden-vs-faulty comparison, backward tracing, suspect ranking, hypotheses, distinguishing vectors | `tests/stage3_diagnosis` | `stage3` |
+| 4 | `repair` | Restricted single-gate repair, re-verified on fresh vectors | `tests/stage4_repair` | `stage4` |
+| 5 | `verification` | Independent holdout verification of the repair | `tests/stage5_verification` | `stage5` |
+| integration | `pipeline`, `faults`, `campaign`, `cli` | One run from two files to a verified answer | `tests/integration` | `v1.0.0` |
+
+The integration layer decides **which vectors go where**, because that is where the stages can quietly contaminate each other:
+
+* Circuits with at most 10 inputs are tested on **every** input combination, which makes detection complete and lets the final check be a proof of equivalence.
+* Larger circuits use corner and walking patterns plus seeded random vectors, escalating the budget while nothing mismatches. This is sampling, not proof.
+* Stage 4's training vectors, Stage 4's own fresh vectors and the Stage 5 holdout are kept **disjoint**; a test asserts it.
+
+## Results
+
+Fault-injection campaign: every fault is a single gate whose type is replaced, injected into one of ten benchmark circuits (up to 33 inputs and 97 gates), then diagnosed with no knowledge of which gate was changed.
+Full table: [`docs/campaign_results.md`](docs/campaign_results.md). Reproduce with `logic-detective campaign --max-faults 80 --seed 2026`.
+
+| | Count | Share of detected faults |
+|---|---:|---:|
+| Faults injected | 555 | |
+| Never visible in the outputs (nothing to find) | 15 | |
+| **Detected** | **540** | |
+| Exact: one gate, one replacement type | 454 | 84.1% |
+| Right gate, several replacement types fit | 47 | 8.7% |
+| Several gates fit equally well | 39 | 7.2% |
+| Repair accepted **and** independently verified | 445 | 82.4% |
+| Wrong gate reported | 0 | 0% |
+
+How to read these numbers honestly:
+
+* **"Wrong gate: 0" is close to true by construction.** Every injected fault is inside the tool's own fault model, and with exhaustive evidence the true fault can never be ruled out. That row checks the wiring between stages; it says nothing about real-world faults. The meaningful figures are the exact rate (84%) and the repair rate (82%).
+* 10 of the 15 invisible faults are proven functionally equivalent by exhaustive simulation. The other 5, on the 17- and 33-input adders, are `OR -> XOR` on carry gates, the same pattern: a carry's generate and propagate terms are never both 1, so the circuit computes the same function. They are not individually proven, because 2^33 vectors cannot be enumerated.
+* The 16% that is not exact is mostly genuinely unresolvable from outputs alone. Flipping any one of the 7 XORs in a parity tree gives the same circuit function, so the detective reports all 7 and refuses to pick.
+* Only `c17` is a real ISCAS-85 circuit. The other nine are generated by [`datasets/generate_benchmarks.py`](datasets/generate_benchmarks.py) and their functions are verified against Python arithmetic in `tests/integration/test_benchmarks.py`. There are no results yet on the larger ISCAS circuits (c432 and up).
+
+## Limitations - read these before demoing
+
+1. **It needs a golden reference.** This is differential debugging: it compares a faulty netlist with a known-good one that declares the same `INPUT`/`OUTPUT` names. It cannot find a fault in a circuit it has nothing to compare against.
+2. **The fault model is one gate with its type replaced** (for example NAND -> NOR) by another of compatible input count. Stuck-at faults, rewired inputs, missing or extra gates and two simultaneous faults are not in the model. The tool detects these as **`OUT_OF_MODEL`** and says so; it does not guess.
+3. **Sampled mode can miss rare faults, and then reports a clean result.** In a 16-bit equality checker, a fault that only shows when `A == ~B` is a 1-in-65,000 event; in 3 of 4 seeds the tool found no mismatch. The headline then reads *"NO FAULT FOUND in N sampled vectors - equivalence NOT proven"*. A regression test (`test_known_blind_spot_...`) pins this behaviour. Only circuits with at most 10 inputs get a proof.
+4. **Outputs may not pin the gate down.** Reconvergent or redundant logic makes some gates indistinguishable; the verdict is then `FAULT_AMBIGUOUS` with all candidates listed, and no repair is applied.
+5. **Combinational circuits only.** Sequential elements (`DFF`) are not supported.
+6. **Location and repair are separate claims.** A circuit can have its faulty gate found but not repaired (for example, two replacement types fit equally well). Tiny circuits are hardest: with 8 input combinations there is little room to train, verify and hold out.
+7. **Speed.** The simulator is pure Python: about a second for a 97-gate circuit, and a campaign over ten benchmarks takes about 2 minutes. Circuits with thousands of gates need a faster simulator.
 
 ## Repository layout
 
-```text
-CircuitCheck/
-├── README.md
-├── pyproject.toml
-├── requirements.txt
-├── .gitignore
-├── src/circuitcheck/
-│   ├── __init__.py
-│   ├── core/
-│   │   ├── __init__.py
-│   │   ├── signal.py
-│   │   ├── gate.py
-│   │   └── circuit.py
-│   ├── parser/
-│   │   ├── __init__.py
-│   │   └── bench_parser.py
-│   ├── simulation/
-│   │   ├── __init__.py
-│   │   ├── logic.py
-│   │   ├── simulator.py
-│   │   ├── vectors.py
-│   │   └── comparison.py
-│   ├── tracing/
-│   │   ├── __init__.py
-│   │   └── backtracer.py
-│   ├── diagnosis/
-│   │   ├── __init__.py
-│   │   ├── cpt.py
-│   │   ├── hypotheses.py
-│   │   ├── distinguishing_vectors.py
-│   │   ├── ranking.py
-│   │   ├── engine.py
-│   │   └── report.py
-│   ├── repair/
-│   │   ├── __init__.py
-│   │   └── engine.py
-│   └── verification/
-│       ├── __init__.py
-│       └── final.py
-├── tests/
-│   ├── test_core.py
-│   ├── parser/test_bench_parser.py
-│   ├── simulation/
-│   ├── tracing/
-│   ├── diagnosis/
-│   ├── repair/
-│   └── test_stage5_verification.py
-├── datasets/samples/
-│   ├── half_adder.bench
-│   └── full_adder.bench
-└── docs/
-    ├── implementation_strategy.md
-    ├── stage2_implementation.md
-    ├── stage2_7_backtracing.md
-    ├── stage3_diagnosis.md
-    ├── stage4_restricted_repair.md
-    └── stage5_final_verification.md
+```
+src/circuitcheck/
+  core/ parser/            Stage 1  circuit model, BENCH parser and writer
+  simulation/              Stage 2-3  gates, simulator, vectors, comparison
+  tracing/ diagnosis/      Stage 3  backtracing, ranking, hypotheses, distinguishing vectors
+  repair/                  Stage 4  restricted repair
+  verification/            Stage 5  holdout verification
+  pipeline/                integration  runner, config, vectors, reports (text, Markdown, JSON, HTML)
+  faults.py campaign.py    fault injection and scoring
+  cli.py                   the logic-detective command
+datasets/
+  samples/                 the two original sample circuits
+  benchmarks/              ten benchmark circuits + generator
+docs/                      stage design notes, campaign results, worked example
+tests/
+  stage1_core_parser/ stage2_simulation/ stage3_diagnosis/ stage4_repair/ stage5_verification/
+  integration/             end-to-end, CLI, benchmarks, fault injection, campaign
 ```
 
-## Windows 11 setup (PowerShell)
-
-Open PowerShell in the repository root.
+## Tests
 
 ```powershell
-py -3.12 --version
-py -3.12 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
+pytest                              # everything (about 45 s)
+pytest tests/stage3_diagnosis       # one stage
+pytest tests/integration            # the integrated pipeline only
 ```
 
-If PowerShell blocks virtual-environment activation, use this for the current
-PowerShell process, then activate again:
+## Changes made to the stage code while integrating
 
-```powershell
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
-.\.venv\Scripts\Activate.ps1
-```
+The stage packages are used as they were, apart from three deliberate changes, each covered by tests:
 
-Alternatively, install the test dependency directly:
-
-```powershell
-python -m pip install -r requirements.txt
-```
-
-## Run tests
-
-```powershell
-python -m pytest
-```
-
-Expected successful summary has all tests passing and ends with `passed`.
-A failure reports the test name and assertion/exception details; investigate that
-specific failure before proceeding.
-
-## Quick parser usage
-
-After installing the package in editable mode:
-
-```powershell
-python -c "from circuitcheck import BenchParser; c = BenchParser.parse_file('datasets/samples/half_adder.bench'); print([g.output.name for g in c.topological_order])"
-```
-
-Or create a small script:
-
-```python
-from circuitcheck import BenchParser
-
-circuit = BenchParser.parse_file("datasets/samples/full_adder.bench")
-print("Inputs:", [signal.name for signal in circuit.primary_inputs])
-print("Outputs:", [signal.name for signal in circuit.primary_outputs])
-print("Topological gate order:", [gate.output.name for gate in circuit.topological_order])
-```
-
-## BENCH subset
-
-Supported declarations:
-
-```text
-INPUT(A)
-OUTPUT(Y)
-```
-
-Supported gate assignments:
-
-```text
-Y = AND(A, B)
-Y = NAND(A, B)
-Y = OR(A, B)
-Y = NOR(A, B)
-Y = XOR(A, B)
-Y = XNOR(A, B)
-Y = NOT(A)
-Y = BUF(A)
-Y = BUFF(A)
-```
-
-AND/NAND/OR/NOR/XOR/XNOR accept two or more inputs. NOT/BUF/BUFF require exactly
-one input. Identifiers start with a letter or underscore and continue with letters,
-digits, or underscores. Names are case-sensitive.
-
-Blank lines, `*` comments, `#` comments, and whitespace variations are accepted.
-Constants, buses, hierarchy, sequential elements, and general Verilog RTL are not
-supported. Malformed statements are rejected rather than silently skipped.
-
-## Core API
-
-- `Signal(name)` validates and represents a net identifier.
-- `Gate(gate_type, output, inputs)` creates a gate.
-- `Circuit(primary_inputs, primary_outputs, gates)` validates the complete graph.
-- `circuit.get_driver(signal)` returns the gate driving a signal, or `None`.
-- `circuit.get_dependents(signal)` returns gates consuming a signal.
-- `circuit.fanin_cone(signal)` returns the transitive gate fan-in cone.
-- `circuit.topological_order` returns the validated gate execution order.
-- `circuit.copy()` returns an independent circuit structure.
-- `circuit.replace_gate(old_gate, replacement)` replaces one gate only if the
-  resulting circuit remains valid and the output net is preserved.
-
-## Scope boundary
-
-Stage 1 is only the foundational architecture and BENCH parser. Stage 2 and Stage 3 extend this foundation in separate packages without changing
-the Stage 1 circuit representation or BENCH parser interfaces.
-
-## Stage 2 – Simulation and test vectors
-
-Stage 2 adds simulation, vector generation and comparison as separate modules. The Stage 1 core model, BENCH parser, and their public interfaces remain unchanged.
-
-### Stage 2 API
-
-```python
-from circuitcheck import BenchParser
-from circuitcheck.simulation import (
-    CircuitSimulator,
-    generate_test_vectors,
-    generate_expected_outputs,
-    generate_random_test_vectors,
-    generate_pattern_test_vectors,
-    compare_circuits,
-)
-
-circuit = BenchParser.parse_file("datasets/samples/half_adder.bench")
-result = CircuitSimulator.simulate(circuit, {"A": True, "B": False})
-print({signal.name: value for signal, value in result.output_values.items()})
-
-vectors = generate_test_vectors(circuit)
-expected = generate_expected_outputs(circuit, vectors)
-```
-
-- `evaluate_gate(gate, input_values)` evaluates any Stage 1 supported gate.
-- `CircuitSimulator.simulate(circuit, input_values)` evaluates all gates in the
-  circuit's existing `topological_order` and returns immutable signal/output maps.
-- Input assignments must include every primary input exactly once and use actual
-  `bool` values; missing, unexpected, duplicate, or non-boolean assignments fail.
-- `generate_test_vectors(circuit, max_vectors=65_536)` generates exhaustive binary
-  vectors in primary-input declaration order. The limit prevents unbounded
-  exponential generation; increase it explicitly when appropriate.
-- `validate_test_vectors(circuit, vectors)` checks and simulates each vector.
-- `generate_expected_outputs(circuit, vectors)` associates each vector with its
-  expected primary-output values.
-- `generate_random_test_vectors(circuit, num_vectors, seed=None)` generates
-  unique random vectors without replacement; a fixed seed is reproducible.
-- `generate_pattern_test_vectors(circuit)` generates all-zero, all-one,
-  alternating, walking-1, and walking-0 patterns, removing duplicates.
-- `compare_circuits(reference, faulty, vectors)` applies identical vectors to
-  both circuits and records passing/failing cases, expected/actual outputs, and
-  the exact primary outputs that mismatch. Both circuits must expose matching
-  primary-input and primary-output signal sets.
-
-Stage 2 does not implement fault injection, fault diagnosis, ranking, repair, or
-repair verification. Comparison mismatch outputs can be passed to the existing
-structural backtracer to inspect their upstream dependencies. Structural backtracing is included in Stage 2.7, but it does
-not identify faulty gates or rank candidates. Those remain later project stages.
-
-### Run the combined test suite
-
-```powershell
-python -m pytest
-```
-
-When running directly from a source checkout without installing the package, use
-`$env:PYTHONPATH = "src"` before `python -m pytest` in PowerShell.
-
-## Stage 2.7 – Backward structural tracing
-
-Backward tracing is implemented as a separate `circuitcheck.tracing` package;
-no Stage 1 source files or interfaces are changed.
-
-```python
-from circuitcheck import BenchParser
-from circuitcheck.tracing import Backtracer
-
-circuit = BenchParser.parse_file("datasets/samples/full_adder.bench")
-trace = Backtracer(circuit).trace_output("COUT")
-print("Trace gates:", [gate.output.name for gate in trace.gates])
-print("Reached primary inputs:", [signal.name for signal in trace.primary_inputs])
-```
-
-- `Backtracer(circuit).trace_output(output)` traces from a declared primary output.
-- `Backtracer(circuit).trace_signal(signal)` traces from any known circuit signal,
-  including internal nets and primary inputs.
-- `BacktraceResult.steps` records first-visit order, driver gate, depth, and the
-  parent signal through which each signal was reached.
-- `BacktraceResult.gates` lists the contributing gates in deterministic,
-  depth-first order; `primary_inputs` lists reached primary inputs.
-- Shared fan-in signals are visited once. Unknown signals and non-output targets
-  passed to `trace_output` raise `BacktraceError`.
-
-This operation returns a **structural fan-in cone**. It identifies logic that
-can influence the selected signal; it does not determine whether any gate is
-faulty, rank candidates, or establish causality from a failing test vector.
-Those tasks remain in the later DETECT/TRACE/RANK/DIAGNOSE workflow.
-
-## Stage 4 – Restricted automatic repair
-
-Stage 4 adds a diagnosis-driven repair entry point. It consumes the Stage 3
-ranked suspects, generates arity-compatible single-gate substitutions, evaluates
-each candidate on an independent copy against the golden circuit, and requires
-both training-vector and fresh-vector agreement. The original golden and faulty
-circuits are preserved. Repair is accepted only when exactly one candidate
-passes; ambiguous and unsupported outcomes are rejected.
-
-```python
-from circuitcheck.repair import repair_from_diagnosis
-
-repair = repair_from_diagnosis(
-    reference_circuit,
-    faulty_circuit,
-    diagnosis_result,
-    training_vectors,
-    fresh_vector_count=32,
-    seed=2026,
-)
-if repair.accepted:
-    repaired_circuit = repair.repaired_circuit
-```
-
-The result records the suspects considered, baseline mismatch count, candidate
-outcomes, fresh verification vectors, and verification comparison. This is
-sampled verification, not formal equivalence proof. See
-[`docs/stage4_restricted_repair.md`](docs/stage4_restricted_repair.md).
-
-## Stage 3 – Lightweight fault diagnosis
-
-Stage 3 adds a transparent diagnosis layer over Stage 2 comparison evidence and
-Stage 2.7 structural backtracing. It supports single-gate substitutions among
-arity-compatible supported gate types.
-
-```python
-from circuitcheck.diagnosis import diagnose, render_diagnosis_report
-
-result = diagnose(reference_circuit, faulty_circuit, test_vectors)
-print(render_diagnosis_report(result))
-print([hypothesis.label for hypothesis in result.remaining_hypotheses])
-```
-
-The diagnosis package provides:
-
-- `run_cpt()` and `intersect_suspects()` for mismatch-seeded structural tracing
-  and suspect intersection.
-- `generate_gate_substitution_hypotheses()` for supported gate-substitution
-  candidate models.
-- `generate_distinguishing_vectors()` for bounded exhaustive, greedy selection
-  of vectors that separate competing predicted output behaviours. This is a
-  lightweight DTPG-inspired implementation, not industrial diagnostic ATPG.
-- `rank_gates()` for simplified SCOAP-inspired controllability/observability
-  ranking. It is not the complete SCOAP algorithm.
-- `diagnose()` to integrate comparison, tracing, ranking, distinguishing-vector
-  selection, and hypothesis assessment against observed faulty-circuit outputs.
-- `render_diagnosis_report()` for evidence-based Markdown reporting. It can
-  optionally include a repair result.
-
-### Restricted repair and re-verification
-
-```python
-from circuitcheck.repair import attempt_repair
-
-repair = attempt_repair(
-    reference_circuit,
-    faulty_circuit,
-    suspect_signals=["n3"],
-    training_vectors=test_vectors,
-    fresh_vector_count=32,
-    seed=2026,
-)
-if repair.accepted:
-    repaired_circuit = repair.repaired_circuit
-```
-
-Repair is limited to one gate substitution per candidate. A candidate must
-match the golden circuit on the training vectors and on unique fresh vectors
-that are explicitly excluded from the training set. The system accepts a
-repair only when exactly one candidate passes. If the training set already
-covers the complete input space, no fresh unique vectors remain and repair is
-not accepted by this sampled-verification workflow. Passing sampled vectors is
-not a formal equivalence proof.
-
-See [`docs/stage3_diagnosis.md`](docs/stage3_diagnosis.md) for algorithms,
-assumptions, limitations, and the complete Stage 3 API. Stage 3 does not
-implement multiple simultaneous fault solving, complete SCOAP, SAT-based
-formal diagnosis, or sequential-circuit diagnosis.
-
-## Stage 5 – Independent final system verification
-
-Stage 5 adds a separate final holdout verification step after Stage 4 has
-accepted a repair. It compares the repaired circuit against the golden
-reference using caller-supplied vectors that are distinct from Stage 4's
-recorded fresh verification vectors and Stage 4 training vectors.
-
-```python
-from circuitcheck.verification import (
-    verify_repaired_circuit,
-    render_final_verification_report,
-)
-
-final_result = verify_repaired_circuit(
-    reference_circuit,
-    repair_result,
-    independent_holdout_vectors,
-)
-print(render_final_verification_report(final_result))
-```
-
-- Stage 5 refuses to verify a repair that Stage 4 did not accept.
-- The final holdout set must be non-empty, contain unique complete input
-  assignments, and not overlap Stage 4's training or fresh verification vectors.
-- Every primary output is compared against the golden reference.
-- A mismatch produces a failed final-verification result; it does not modify
-  either circuit.
-- The report records the number of checked, passed and failed vectors and
-  per-vector output mismatch evidence.
-
-Stage 5 is independent **sampled** verification, not a formal proof of
-equivalence over all possible input combinations. For small circuits, exhaustive
-verification is preferable when the complete input space can be tested with
-vectors reserved for that purpose. Stage 4 records its training and fresh
-verification vectors in `RepairResult`, allowing Stage 5 to enforce separation.
-
+* `distinguishing_vectors.py` - selection now uses partition refinement instead of rescoring every pair, applies each hypothesis once, and accepts a `candidate_vectors` pool so circuits too wide to enumerate can be handled. Checked against a brute-force oracle (`tests/stage3_diagnosis/test_distinguishing_vectors_oracle.py`).
+* `diagnosis/engine.py` - a new opt-in `prefilter=True` path rejects hypotheses at their first contradiction and distinguishes only among survivors. It returns the same `remaining_hypotheses` as the default path (`tests/stage3_diagnosis/test_prefilter_equivalence.py`); the default behaviour is unchanged. This cut a 97-gate diagnosis from 7.5 s to 1.3 s.
+* `parser/` - added `bench_writer.py` (round-trip tested).

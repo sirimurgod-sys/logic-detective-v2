@@ -1,0 +1,1769 @@
+{
+  "verdict": "FAULT_LOCALISED",
+  "golden": "adder4.bench",
+  "faulty": "adder4_faulty",
+  "mode": "exhaustive",
+  "confidence": "high",
+  "confidence_basis": "one gate explains every observation; all other substitutions were contradicted; all 2^9 input combinations were observed",
+  "fault_gates": [
+    "fa2_p"
+  ],
+  "fault_hypotheses": [
+    "fa2_p: XOR->XNOR"
+  ],
+  "repair": {
+    "accepted": true,
+    "verified": true,
+    "changes": [
+      "fa2_p: XNOR -> XOR"
+    ],
+    "reason": "Exactly one candidate passed training and fresh-vector re-verification."
+  },
+  "final_verification": {
+    "passed": true,
+    "checked": 128,
+    "failed": 0
+  },
+  "exhaustive_equivalent": true,
+  "vectors": {
+    "inputs": 9,
+    "detection": 512,
+    "failing": 512,
+    "training": 128,
+    "fresh": 256,
+    "holdout": 128
+  },
+  "netlist_diff": [
+    "fa2_p: XOR -> XNOR"
+  ],
+  "matches_netlist_diff": true,
+  "stages": [
+    {
+      "stage": "Stage 1",
+      "name": "Load and validate circuits",
+      "status": "ok",
+      "detail": "9 inputs, 5 outputs; golden 25 gates, faulty 25 gates",
+      "seconds": 0.0001
+    },
+    {
+      "stage": "Stage 2",
+      "name": "Generate vectors, simulate and compare",
+      "status": "ok",
+      "detail": "exhaustive: 512 vectors, 512 failing",
+      "seconds": 0.0485
+    },
+    {
+      "stage": "Stage 3",
+      "name": "Trace, rank, distinguish and diagnose",
+      "status": "ok",
+      "detail": "21 traced gates, 11 ranked suspects, 52 hypotheses, 1 consistent",
+      "seconds": 0.1627
+    },
+    {
+      "stage": "Stage 4",
+      "name": "Restricted repair",
+      "status": "ok",
+      "detail": "accepted: Exactly one candidate passed training and fresh-vector re-verification.",
+      "seconds": 0.0608
+    },
+    {
+      "stage": "Stage 5",
+      "name": "Independent final verification",
+      "status": "ok",
+      "detail": "holdout 128/128 pass; exhaustive equivalence proved",
+      "seconds": 0.0402
+    }
+  ],
+  "notes": [],
+  "diagnosis": {
+    "status": "single_hypothesis_remains",
+    "confidence": "Medium",
+    "confidence_basis": "A small candidate set remains, but alternatives or model limitations prevent a stronger conclusion.",
+    "passing_test_cases": 0,
+    "failing_test_cases": 512,
+    "mismatches": [
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": false,
+          "B3": false,
+          "CIN": false
+        },
+        "expected": {
+          "S0": false,
+          "S1": false,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": false,
+          "S1": false,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": false,
+          "B3": false,
+          "CIN": true
+        },
+        "expected": {
+          "S0": true,
+          "S1": false,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": true,
+          "S1": false,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": false,
+          "B3": true,
+          "CIN": false
+        },
+        "expected": {
+          "S0": false,
+          "S1": false,
+          "S2": false,
+          "S3": true,
+          "COUT": false
+        },
+        "actual": {
+          "S0": false,
+          "S1": false,
+          "S2": true,
+          "S3": true,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": false,
+          "B3": true,
+          "CIN": true
+        },
+        "expected": {
+          "S0": true,
+          "S1": false,
+          "S2": false,
+          "S3": true,
+          "COUT": false
+        },
+        "actual": {
+          "S0": true,
+          "S1": false,
+          "S2": true,
+          "S3": true,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": true,
+          "B3": false,
+          "CIN": false
+        },
+        "expected": {
+          "S0": false,
+          "S1": false,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": false,
+          "S1": false,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": true,
+          "B3": false,
+          "CIN": true
+        },
+        "expected": {
+          "S0": true,
+          "S1": false,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": true,
+          "S1": false,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": true,
+          "B3": true,
+          "CIN": false
+        },
+        "expected": {
+          "S0": false,
+          "S1": false,
+          "S2": true,
+          "S3": true,
+          "COUT": false
+        },
+        "actual": {
+          "S0": false,
+          "S1": false,
+          "S2": false,
+          "S3": true,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": false,
+          "B2": true,
+          "B3": true,
+          "CIN": true
+        },
+        "expected": {
+          "S0": true,
+          "S1": false,
+          "S2": true,
+          "S3": true,
+          "COUT": false
+        },
+        "actual": {
+          "S0": true,
+          "S1": false,
+          "S2": false,
+          "S3": true,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": true,
+          "B2": false,
+          "B3": false,
+          "CIN": false
+        },
+        "expected": {
+          "S0": false,
+          "S1": true,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": false,
+          "S1": true,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      },
+      {
+        "vector": {
+          "A0": false,
+          "A1": false,
+          "A2": false,
+          "A3": false,
+          "B0": false,
+          "B1": true,
+          "B2": false,
+          "B3": false,
+          "CIN": true
+        },
+        "expected": {
+          "S0": true,
+          "S1": true,
+          "S2": false,
+          "S3": false,
+          "COUT": false
+        },
+        "actual": {
+          "S0": true,
+          "S1": true,
+          "S2": true,
+          "S3": false,
+          "COUT": false
+        },
+        "mismatching_outputs": [
+          "S2"
+        ]
+      }
+    ],
+    "suspects": [
+      {
+        "gate_output": "fa0_p",
+        "gate_type": "XOR",
+        "rank": 1,
+        "cc0": 3.0,
+        "cc1": 3.0,
+        "observability": 3.0,
+        "heuristic_score": 6.0
+      },
+      {
+        "gate_output": "S2",
+        "gate_type": "BUF",
+        "rank": 2,
+        "cc0": 9.0,
+        "cc1": 9.0,
+        "observability": 0.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa0_c",
+        "gate_type": "OR",
+        "rank": 3,
+        "cc0": 5.0,
+        "cc1": 4.0,
+        "observability": 5.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa1_c",
+        "gate_type": "OR",
+        "rank": 4,
+        "cc0": 7.0,
+        "cc1": 4.0,
+        "observability": 5.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa1_p",
+        "gate_type": "XOR",
+        "rank": 5,
+        "cc0": 3.0,
+        "cc1": 3.0,
+        "observability": 6.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa2_p",
+        "gate_type": "XOR",
+        "rank": 6,
+        "cc0": 3.0,
+        "cc1": 3.0,
+        "observability": 6.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa2_s",
+        "gate_type": "XOR",
+        "rank": 7,
+        "cc0": 8.0,
+        "cc1": 8.0,
+        "observability": 1.0,
+        "heuristic_score": 9.0
+      },
+      {
+        "gate_output": "fa0_g",
+        "gate_type": "AND",
+        "rank": 8,
+        "cc0": 2.0,
+        "cc1": 3.0,
+        "observability": 8.0,
+        "heuristic_score": 10.0
+      },
+      {
+        "gate_output": "fa0_h",
+        "gate_type": "AND",
+        "rank": 9,
+        "cc0": 2.0,
+        "cc1": 5.0,
+        "observability": 8.0,
+        "heuristic_score": 10.0
+      },
+      {
+        "gate_output": "fa1_g",
+        "gate_type": "AND",
+        "rank": 10,
+        "cc0": 2.0,
+        "cc1": 3.0,
+        "observability": 10.0,
+        "heuristic_score": 12.0
+      },
+      {
+        "gate_output": "fa1_h",
+        "gate_type": "AND",
+        "rank": 11,
+        "cc0": 4.0,
+        "cc1": 8.0,
+        "observability": 8.0,
+        "heuristic_score": 12.0
+      }
+    ],
+    "cpt_intersection": [
+      "S2",
+      "fa2_s",
+      "fa2_p",
+      "fa1_c",
+      "fa1_g",
+      "fa1_h",
+      "fa1_p",
+      "fa0_c",
+      "fa0_g",
+      "fa0_h",
+      "fa0_p"
+    ],
+    "suspect_evidence": [
+      {
+        "gate_output": "S2",
+        "gate_type": "BUF",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa2_s",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa2_p",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa1_c",
+        "gate_type": "OR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa1_g",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa1_h",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa1_p",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa0_c",
+        "gate_type": "OR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa0_g",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa0_h",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "fa0_p",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": false,
+              "B1": false,
+              "B2": false,
+              "B3": true,
+              "CIN": false
+            },
+            "mismatching_outputs": [
+              "S2"
+            ]
+          }
+        ],
+        "supporting_failures_total": 512
+      },
+      {
+        "gate_output": "S3",
+        "gate_type": "BUF",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "fa3_s",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "fa3_p",
+        "gate_type": "XOR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "fa2_c",
+        "gate_type": "OR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "fa2_g",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "fa2_h",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3"
+            ]
+          }
+        ],
+        "supporting_failures_total": 192
+      },
+      {
+        "gate_output": "COUT",
+        "gate_type": "BUF",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": true,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          }
+        ],
+        "supporting_failures_total": 96
+      },
+      {
+        "gate_output": "fa3_c",
+        "gate_type": "OR",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": true,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          }
+        ],
+        "supporting_failures_total": 96
+      },
+      {
+        "gate_output": "fa3_g",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": true,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          }
+        ],
+        "supporting_failures_total": 96
+      },
+      {
+        "gate_output": "fa3_h",
+        "gate_type": "AND",
+        "supporting_failures": [
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": false,
+              "B0": true,
+              "B1": true,
+              "B2": true,
+              "B3": true,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          },
+          {
+            "vector": {
+              "A0": false,
+              "A1": false,
+              "A2": false,
+              "A3": true,
+              "B0": true,
+              "B1": true,
+              "B2": false,
+              "B3": false,
+              "CIN": true
+            },
+            "mismatching_outputs": [
+              "S2",
+              "S3",
+              "COUT"
+            ]
+          }
+        ],
+        "supporting_failures_total": 96
+      }
+    ],
+    "distinguishing_vectors": [],
+    "unresolved_hypothesis_pairs": [],
+    "hypotheses": [
+      {
+        "hypothesis": "fa2_p: XOR->XNOR",
+        "consistent": true,
+        "supporting_vectors": 512,
+        "contradicted_vectors": 0
+      }
+    ],
+    "remaining_hypotheses": [
+      "fa2_p: XOR->XNOR"
+    ],
+    "repair": {
+      "accepted": true,
+      "reason": "Exactly one candidate passed training and fresh-vector re-verification.",
+      "suspect_signals": [
+        "fa2_p"
+      ],
+      "baseline_failing_cases": 128,
+      "fresh_verification_cases": 256,
+      "fresh_verification_failures": 0,
+      "candidate_results": [
+        {
+          "hypothesis": "fa2_p: XNOR->AND",
+          "passed_training": false,
+          "passed_fresh_verification": false,
+          "fresh_passed_count": 0,
+          "fresh_failed_count": 0
+        },
+        {
+          "hypothesis": "fa2_p: XNOR->NAND",
+          "passed_training": false,
+          "passed_fresh_verification": false,
+          "fresh_passed_count": 0,
+          "fresh_failed_count": 0
+        },
+        {
+          "hypothesis": "fa2_p: XNOR->OR",
+          "passed_training": false,
+          "passed_fresh_verification": false,
+          "fresh_passed_count": 0,
+          "fresh_failed_count": 0
+        },
+        {
+          "hypothesis": "fa2_p: XNOR->NOR",
+          "passed_training": false,
+          "passed_fresh_verification": false,
+          "fresh_passed_count": 0,
+          "fresh_failed_count": 0
+        },
+        {
+          "hypothesis": "fa2_p: XNOR->XOR",
+          "passed_training": true,
+          "passed_fresh_verification": true,
+          "fresh_passed_count": 256,
+          "fresh_failed_count": 0
+        }
+      ]
+    },
+    "confidence_note": "Evidence-based candidate status, not a calibrated probability. A single remaining hypothesis is not formal proof.",
+    "mismatches_total": 512,
+    "hypotheses_total": 52
+  }
+}
