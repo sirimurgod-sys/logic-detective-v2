@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "circuitcheck"
-version = "0.5.0"
-description = "Combinational circuit verification, fault diagnosis, and restricted repair"
+name = "logic-detective"
+version = "1.0.0"
+description = "The Logic Detective: automated detection, localisation, repair and verification of single-gate faults in combinational circuits"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "MIT" }
@@ -15,6 +15,9 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
 
+[project.scripts]
+logic-detective = "circuitcheck.cli:main"
+
 [tool.setuptools]
 package-dir = {"" = "src"}
 
@@ -23,4 +26,5 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra"
+pythonpath = ["src"]
+addopts = "-ra --import-mode=importlib"
