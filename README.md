@@ -59,16 +59,20 @@ CircuitCheck/
 │   │   ├── ranking.py
 │   │   ├── engine.py
 │   │   └── report.py
-│   └── repair/
+│   ├── repair/
+│   │   ├── __init__.py
+│   │   └── engine.py
+│   └── verification/
 │       ├── __init__.py
-│       └── engine.py
+│       └── final.py
 ├── tests/
 │   ├── test_core.py
 │   ├── parser/test_bench_parser.py
 │   ├── simulation/
 │   ├── tracing/
 │   ├── diagnosis/
-│   └── repair/
+│   ├── repair/
+│   └── test_stage5_verification.py
 ├── datasets/samples/
 │   ├── half_adder.bench
 │   └── full_adder.bench
@@ -76,7 +80,9 @@ CircuitCheck/
     ├── implementation_strategy.md
     ├── stage2_implementation.md
     ├── stage2_7_backtracing.md
-    └── stage3_diagnosis.md
+    ├── stage3_diagnosis.md
+    ├── stage4_restricted_repair.md
+    └── stage5_final_verification.md
 ```
 
 ## Windows 11 setup (PowerShell)
@@ -360,3 +366,40 @@ See [`docs/stage3_diagnosis.md`](docs/stage3_diagnosis.md) for algorithms,
 assumptions, limitations, and the complete Stage 3 API. Stage 3 does not
 implement multiple simultaneous fault solving, complete SCOAP, SAT-based
 formal diagnosis, or sequential-circuit diagnosis.
+
+## Stage 5 – Independent final system verification
+
+Stage 5 adds a separate final holdout verification step after Stage 4 has
+accepted a repair. It compares the repaired circuit against the golden
+reference using caller-supplied vectors that are distinct from Stage 4's
+recorded fresh verification vectors and Stage 4 training vectors.
+
+```python
+from circuitcheck.verification import (
+    verify_repaired_circuit,
+    render_final_verification_report,
+)
+
+final_result = verify_repaired_circuit(
+    reference_circuit,
+    repair_result,
+    independent_holdout_vectors,
+)
+print(render_final_verification_report(final_result))
+```
+
+- Stage 5 refuses to verify a repair that Stage 4 did not accept.
+- The final holdout set must be non-empty, contain unique complete input
+  assignments, and not overlap Stage 4's training or fresh verification vectors.
+- Every primary output is compared against the golden reference.
+- A mismatch produces a failed final-verification result; it does not modify
+  either circuit.
+- The report records the number of checked, passed and failed vectors and
+  per-vector output mismatch evidence.
+
+Stage 5 is independent **sampled** verification, not a formal proof of
+equivalence over all possible input combinations. For small circuits, exhaustive
+verification is preferable when the complete input space can be tested with
+vectors reserved for that purpose. Stage 4 records its training and fresh
+verification vectors in `RepairResult`, allowing Stage 5 to enforce separation.
+

@@ -68,7 +68,7 @@ entry point because it uses the Stage 3 ranking.
 - ranked suspect signal names considered;
 - baseline failing-case count;
 - each candidate's training and fresh-verification outcome;
-- the fresh verification vectors; and
+- the training vectors and fresh verification vectors; and
 - the accepted candidate's fresh comparison result.
 
 The diagnosis Markdown report can include this repair evidence.

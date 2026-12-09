@@ -37,6 +37,7 @@ class RepairResult:
     baseline_comparison: CircuitComparisonResult | None = None
     verification_vectors: tuple[TestVector, ...] = ()
     verification_comparison: CircuitComparisonResult | None = None
+    training_vectors: tuple[TestVector, ...] = ()
 
 
 def _fresh_vectors(
@@ -121,6 +122,7 @@ def attempt_repair(
         return RepairResult(
             False, None, (), "Repair refused: no failing training evidence was supplied.",
             tuple(_as_signal(s) for s in suspects), baseline,
+            training_vectors=training,
         )
 
     hypotheses = generate_gate_substitution_hypotheses(faulty, suspects)
@@ -128,6 +130,7 @@ def attempt_repair(
         return RepairResult(
             False, None, (), "No supported single-gate substitution candidates were available.",
             tuple(_as_signal(s) for s in suspects), baseline,
+            training_vectors=training,
         )
 
     candidate_circuits = []
@@ -148,6 +151,7 @@ def attempt_repair(
         return RepairResult(
             False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), "No candidate matched the supplied training vectors.",
             tuple(_as_signal(s) for s in suspects), baseline,
+            training_vectors=training,
         )
 
     try:
@@ -158,6 +162,7 @@ def attempt_repair(
         return RepairResult(
             False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), str(exc),
             tuple(_as_signal(s) for s in suspects), baseline,
+            training_vectors=training,
         )
 
     accepted = []
@@ -179,16 +184,19 @@ def attempt_repair(
             True, repaired, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))),
             "Exactly one candidate passed training and fresh-vector re-verification.",
             tuple(_as_signal(s) for s in suspects), baseline, fresh, verification,
+            training_vectors=training,
         )
     if len(accepted) > 1:
         return RepairResult(
             False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))),
             "Multiple substitutions passed; repair is ambiguous and was not applied.",
             tuple(_as_signal(s) for s in suspects), baseline, fresh,
+            training_vectors=training,
         )
     return RepairResult(
         False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), "No candidate passed fresh-vector re-verification.",
         tuple(_as_signal(s) for s in suspects), baseline, fresh,
+        training_vectors=training,
     )
 
 
@@ -213,10 +221,11 @@ def repair_from_diagnosis(
     """
     ranked_suspects = tuple(item.gate.output for item in diagnosis.rankings)
     if not ranked_suspects:
-        baseline = compare_circuits(reference, faulty, tuple(training_vectors))
+        training = tuple(training_vectors)
+        baseline = compare_circuits(reference, faulty, training)
         return RepairResult(
             False, None, (), "Diagnosis supplied no ranked suspect gates; repair was not attempted.",
-            (), baseline,
+            (), baseline, training_vectors=training,
         )
     return attempt_repair(
         reference, faulty, ranked_suspects, training_vectors,
