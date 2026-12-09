@@ -1,10 +1,21 @@
-"""Restricted single-gate substitution repair and fresh-vector verification."""
+"""Stage 4 restricted automatic repair and independent re-verification.
+
+Repairs are single-gate, arity-compatible substitutions selected from Stage 3
+ranked suspects. The golden circuit is never modified. A repair is accepted
+only when exactly one independent candidate matches both training and fresh
+verification vectors. This is sampled verification, not formal equivalence.
+"""
 from dataclasses import dataclass
 from collections.abc import Iterable
 import random
-from circuitcheck.core import Circuit
-from circuitcheck.simulation import CircuitSimulator, TestVector, compare_circuits
-from circuitcheck.diagnosis.hypotheses import FaultHypothesis, generate_gate_substitution_hypotheses
+
+from circuitcheck.core import Circuit, Signal
+from circuitcheck.simulation import (
+    CircuitComparisonResult, CircuitSimulator, TestVector, compare_circuits,
+)
+from circuitcheck.diagnosis.hypotheses import (
+    FaultHypothesis, generate_gate_substitution_hypotheses,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,10 +33,17 @@ class RepairResult:
     repaired_circuit: Circuit | None
     candidates: tuple[RepairCandidateResult, ...]
     reason: str
+    suspect_signals: tuple[Signal, ...] = ()
+    baseline_comparison: CircuitComparisonResult | None = None
+    verification_vectors: tuple[TestVector, ...] = ()
+    verification_comparison: CircuitComparisonResult | None = None
 
 
-def _fresh_vectors(reference: Circuit, training: tuple[TestVector, ...], count: int, seed: int | None) -> tuple[TestVector, ...]:
-    """Sample unique vectors outside the training set, without replacement."""
+def _fresh_vectors(
+    reference: Circuit, training: tuple[TestVector, ...], count: int,
+    seed: int | None,
+) -> tuple[TestVector, ...]:
+    """Sample unique vectors outside training, without replacement."""
     width = len(reference.primary_inputs)
     total = 1 << width
     signals = tuple(reference.primary_inputs)
@@ -33,20 +51,25 @@ def _fresh_vectors(reference: Circuit, training: tuple[TestVector, ...], count: 
     for vector in training:
         values = dict(vector.assignments)
         if set(values) != set(signals):
-            raise ValueError("Training vectors must assign every reference primary input")
+            raise ValueError("Training vectors must assign every reference primary input exactly once")
         index = 0
         for signal in signals:
             index = (index << 1) | int(values[signal])
         excluded.add(index)
+
     available = total - len(excluded)
     if count > available:
-        raise ValueError(f"Requested {count} fresh vectors, but only {available} unseen combinations remain")
+        raise ValueError(
+            f"Requested {count} fresh vectors, but only {available} unseen combinations remain"
+        )
+
     rng = random.Random(seed)
     selected: set[int] = set()
     for upper in range(available - count, available):
         candidate = rng.randrange(upper + 1)
         selected.add(upper if candidate in selected else candidate)
-    # Map sampled positions in the complement to actual binary-vector indices.
+
+    # Map positions in the complement to actual binary-vector indices.
     excluded_sorted = sorted(excluded)
     actual_indices = []
     for position in selected:
@@ -57,61 +80,145 @@ def _fresh_vectors(reference: Circuit, training: tuple[TestVector, ...], count: 
             else:
                 break
         actual_indices.append(actual)
-    result = []
-    for index in actual_indices:
-        assignments = tuple((signal, bool((index >> (width - offset - 1)) & 1))
-                            for offset, signal in enumerate(signals))
-        result.append(TestVector(assignments))
-    return tuple(result)
+
+    return tuple(
+        TestVector(tuple(
+            (signal, bool((index >> (width - offset - 1)) & 1))
+            for offset, signal in enumerate(signals)
+        ))
+        for index in sorted(actual_indices)
+    )
 
 
-def attempt_repair(reference: Circuit, faulty: Circuit, suspect_signals: Iterable,
-                   training_vectors: Iterable[TestVector], *, fresh_vector_count: int = 32,
-                   seed: int | None = 2026) -> RepairResult:
-    """Try arity-compatible single-gate substitutions; accept only unique fresh pass.
+def attempt_repair(
+    reference: Circuit,
+    faulty: Circuit,
+    suspect_signals: Iterable,
+    training_vectors: Iterable[TestVector],
+    *,
+    fresh_vector_count: int = 32,
+    seed: int | None = 2026,
+) -> RepairResult:
+    """Try ranked/supplied suspects and accept only a unique fresh pass.
 
-    The candidate is tested against golden outputs on training vectors and a
-    separately generated fresh random sample. This is sampled verification,
-    not formal equivalence checking.
+    Every candidate is applied to a copy of the faulty circuit. The original
+    reference and faulty circuits are left unchanged.
     """
     training = tuple(training_vectors)
+    suspects = tuple(suspect_signals)
+
+    if not training:
+        raise ValueError("At least one training vector is required for repair")
     if isinstance(fresh_vector_count, bool) or not isinstance(fresh_vector_count, int) or fresh_vector_count < 1:
         raise ValueError("fresh_vector_count must be a positive integer")
     if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int)):
         raise ValueError("seed must be an integer or None")
-    # Repair hypotheses describe substitutions of the currently faulty gate.
-    hypotheses = generate_gate_substitution_hypotheses(faulty, suspect_signals)
+
+    # This validates matching primary input/output interfaces and records
+    # whether the supplied faulty circuit actually fails the training set.
+    baseline = compare_circuits(reference, faulty, training)
+    if baseline.failed_count == 0:
+        return RepairResult(
+            False, None, (), "Repair refused: no failing training evidence was supplied.",
+            tuple(_as_signal(s) for s in suspects), baseline,
+        )
+
+    hypotheses = generate_gate_substitution_hypotheses(faulty, suspects)
+    if not hypotheses:
+        return RepairResult(
+            False, None, (), "No supported single-gate substitution candidates were available.",
+            tuple(_as_signal(s) for s in suspects), baseline,
+        )
+
+    candidate_circuits = []
     results = []
-    accepted_circuits = []
     for hypothesis in hypotheses:
         candidate = hypothesis.apply(faulty)
-        # A valid repair candidate should match golden, not merely reproduce a faulty DUT.
-        training_pass = all(
-            dict(CircuitSimulator.simulate(candidate, v.as_dict()).output_values)
-            == dict(CircuitSimulator.simulate(reference, v.as_dict()).output_values)
-            for v in training
-        )
-        if not training_pass:
+        training_comparison = compare_circuits(reference, candidate, training)
+        passed_training = training_comparison.failed_count == 0
+        candidate_circuits.append((hypothesis, candidate, passed_training))
+        if not passed_training:
             results.append(RepairCandidateResult(hypothesis, False, False, 0, 0))
-            continue
-        try:
-            fresh = _fresh_vectors(reference, training, fresh_vector_count, seed)
-        except ValueError as exc:
-            return RepairResult(False, None, tuple(results), str(exc))
-        fresh_comparison = compare_circuits(reference, candidate, fresh)
-        fresh_pass = fresh_comparison.failed_count == 0
-        results.append(RepairCandidateResult(hypothesis, True, fresh_pass,
-                                             fresh_comparison.passed_count,
-                                             fresh_comparison.failed_count))
-        if fresh_pass:
-            accepted_circuits.append(candidate)
-    if len(accepted_circuits) == 1:
-        return RepairResult(True, accepted_circuits[0], tuple(results),
-                            "Exactly one candidate passed fresh-vector re-verification.")
-    if len(accepted_circuits) > 1:
-        return RepairResult(False, None, tuple(results),
-                            "Multiple substitutions passed; repair is ambiguous and was not applied.")
-    reason = ("No candidate matched the supplied training vectors."
-              if not any(item.passed_training for item in results)
-              else "No candidate passed fresh-vector re-verification.")
-    return RepairResult(False, None, tuple(results), reason)
+
+    training_passers = [
+        (hypothesis, candidate)
+        for hypothesis, candidate, passed in candidate_circuits if passed
+    ]
+    if not training_passers:
+        return RepairResult(
+            False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), "No candidate matched the supplied training vectors.",
+            tuple(_as_signal(s) for s in suspects), baseline,
+        )
+
+    try:
+        fresh = _fresh_vectors(reference, training, fresh_vector_count, seed)
+    except ValueError as exc:
+        for hypothesis, _candidate in training_passers:
+            results.append(RepairCandidateResult(hypothesis, True, False, 0, 0))
+        return RepairResult(
+            False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), str(exc),
+            tuple(_as_signal(s) for s in suspects), baseline,
+        )
+
+    accepted = []
+    verification_by_hypothesis = {}
+    for hypothesis, candidate in training_passers:
+        verification = compare_circuits(reference, candidate, fresh)
+        passed = verification.failed_count == 0
+        results.append(RepairCandidateResult(
+            hypothesis, True, passed,
+            verification.passed_count, verification.failed_count,
+        ))
+        verification_by_hypothesis[hypothesis] = verification
+        if passed:
+            accepted.append((hypothesis, candidate, verification))
+
+    if len(accepted) == 1:
+        _hypothesis, repaired, verification = accepted[0]
+        return RepairResult(
+            True, repaired, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))),
+            "Exactly one candidate passed training and fresh-vector re-verification.",
+            tuple(_as_signal(s) for s in suspects), baseline, fresh, verification,
+        )
+    if len(accepted) > 1:
+        return RepairResult(
+            False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))),
+            "Multiple substitutions passed; repair is ambiguous and was not applied.",
+            tuple(_as_signal(s) for s in suspects), baseline, fresh,
+        )
+    return RepairResult(
+        False, None, tuple(sorted(results, key=lambda item: hypotheses.index(item.hypothesis))), "No candidate passed fresh-vector re-verification.",
+        tuple(_as_signal(s) for s in suspects), baseline, fresh,
+    )
+
+
+def _as_signal(value) -> Signal:
+    return Signal(value) if isinstance(value, str) else value
+
+
+def repair_from_diagnosis(
+    reference: Circuit,
+    faulty: Circuit,
+    diagnosis,
+    training_vectors: Iterable[TestVector],
+    *,
+    fresh_vector_count: int = 32,
+    seed: int | None = 2026,
+) -> RepairResult:
+    """Run restricted repair using the suspect gates ranked by Stage 3.
+
+    All ranked suspects are considered in ranking order. If multiple distinct
+    substitutions pass independent verification, the workflow refuses to
+    choose arbitrarily.
+    """
+    ranked_suspects = tuple(item.gate.output for item in diagnosis.rankings)
+    if not ranked_suspects:
+        baseline = compare_circuits(reference, faulty, tuple(training_vectors))
+        return RepairResult(
+            False, None, (), "Diagnosis supplied no ranked suspect gates; repair was not attempted.",
+            (), baseline,
+        )
+    return attempt_repair(
+        reference, faulty, ranked_suspects, training_vectors,
+        fresh_vector_count=fresh_vector_count, seed=seed,
+    )

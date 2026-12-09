@@ -59,6 +59,16 @@ def diagnosis_report_data(result: DiagnosisResult, repair_result=None) -> dict:
         "repair": None if repair_result is None else {
             "accepted": repair_result.accepted,
             "reason": repair_result.reason,
+            "suspect_signals": [signal.name for signal in repair_result.suspect_signals],
+            "baseline_failing_cases": (
+                None if repair_result.baseline_comparison is None
+                else repair_result.baseline_comparison.failed_count
+            ),
+            "fresh_verification_cases": len(repair_result.verification_vectors),
+            "fresh_verification_failures": (
+                None if repair_result.verification_comparison is None
+                else repair_result.verification_comparison.failed_count
+            ),
             "candidate_results": [
                 {"hypothesis": item.hypothesis.label,
                  "passed_training": item.passed_training,
@@ -99,7 +109,11 @@ def render_diagnosis_report(result: DiagnosisResult, repair_result=None) -> str:
     if data["repair"] is not None:
         lines += ["", "## Repair and fresh-vector re-verification", "",
                   f"- Accepted: {data['repair']['accepted']}",
-                  f"- Result: {data['repair']['reason']}"]
+                  f"- Result: {data['repair']['reason']}",
+                  f"- Ranked suspects considered: {', '.join(data['repair']['suspect_signals']) or 'None'}",
+                  f"- Baseline failing cases: {data['repair']['baseline_failing_cases']}",
+                  f"- Fresh verification cases: {data['repair']['fresh_verification_cases']}",
+                  f"- Fresh verification failures: {data['repair']['fresh_verification_failures']}"]
         for candidate in data["repair"]["candidate_results"]:
             lines.append(f"- {candidate['hypothesis']}: fresh verification passed={candidate['passed_fresh_verification']} ({candidate['fresh_passed_count']} passed, {candidate['fresh_failed_count']} failed)")
     lines += ["", f"> {data['confidence_note']}"]

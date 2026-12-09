@@ -1,4 +1,4 @@
-# CircuitCheck – Stages 1, 2 and 3
+# CircuitCheck – Stages 1, 2, 3 and 4
 
 **Automated Digital Circuit Verification, Diagnosis and Restricted Repair System**
 
@@ -271,6 +271,35 @@ This operation returns a **structural fan-in cone**. It identifies logic that
 can influence the selected signal; it does not determine whether any gate is
 faulty, rank candidates, or establish causality from a failing test vector.
 Those tasks remain in the later DETECT/TRACE/RANK/DIAGNOSE workflow.
+
+## Stage 4 – Restricted automatic repair
+
+Stage 4 adds a diagnosis-driven repair entry point. It consumes the Stage 3
+ranked suspects, generates arity-compatible single-gate substitutions, evaluates
+each candidate on an independent copy against the golden circuit, and requires
+both training-vector and fresh-vector agreement. The original golden and faulty
+circuits are preserved. Repair is accepted only when exactly one candidate
+passes; ambiguous and unsupported outcomes are rejected.
+
+```python
+from circuitcheck.repair import repair_from_diagnosis
+
+repair = repair_from_diagnosis(
+    reference_circuit,
+    faulty_circuit,
+    diagnosis_result,
+    training_vectors,
+    fresh_vector_count=32,
+    seed=2026,
+)
+if repair.accepted:
+    repaired_circuit = repair.repaired_circuit
+```
+
+The result records the suspects considered, baseline mismatch count, candidate
+outcomes, fresh verification vectors, and verification comparison. This is
+sampled verification, not formal equivalence proof. See
+[`docs/stage4_restricted_repair.md`](docs/stage4_restricted_repair.md).
 
 ## Stage 3 – Lightweight fault diagnosis
 
