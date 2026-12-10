@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CircuitCheck | The Logic Detective</title><link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header><div><div class="eyebrow">DIGITAL CIRCUIT DIAGNOSIS WORKBENCH</div><h1>The Logic Detective</h1><p>Adaptive fault diagnosis · Explainable evidence · Restricted repair</p></div><div class="local-pill">LOCAL SESSION</div></header>
+<main>
+<section class="load-panel panel">
+  <div class="upload"><label for="referenceFile">Golden reference BENCH</label><input id="referenceFile" type="file" accept=".bench,.txt"><span id="referenceName">Not loaded</span></div>
+  <div class="upload"><label for="faultyFile">Faulty circuit BENCH</label><input id="faultyFile" type="file" accept=".bench,.txt"><span id="faultyName">Not loaded</span></div>
+  <div class="run-controls"><label>Adaptive test budget <input id="budget" type="number" min="0" max="256" value="12"></label><button id="runBtn" class="primary">Run diagnosis</button></div>
+</section>
+<div class="statusline"><span id="status">Load a golden and faulty BENCH circuit to begin.</span><span id="error" class="error"></span></div>
+<section class="workspace">
+  <div class="panel circuit-panel"><div class="panel-heading"><div><div class="eyebrow">STRUCTURAL VIEW</div><h2>Circuit explorer</h2></div><div class="legend"><span><i class="neutral"></i>Gate</span><span><i class="suspect"></i>Suspect</span><span><i class="path"></i>Trace path</span><span><i class="selected"></i>Selected</span></div></div>
+    <div class="circuit-switch"><button class="switch active" data-circuit="reference">Golden</button><button class="switch" data-circuit="faulty">Faulty</button><button class="switch" data-circuit="repaired">Repaired</button></div>
+    <div id="circuitCanvas" class="circuit-canvas"><div class="empty">Load both BENCH files to render the circuit.</div></div>
+    <div id="gateInspector" class="inspector">Select a gate in the circuit view to inspect its type and connected nets.</div>
+  </div>
+  <div class="right-column">
+    <section class="panel summary-panel"><div class="eyebrow">DIAGNOSIS SUMMARY</div><h2 id="diagnosisStatus">Awaiting analysis</h2><p id="diagnosisReason">The adaptive diagnosis result will appear here.</p><div class="metrics"><div><b id="hypothesisCount">—</b><span>Remaining hypotheses</span></div><div><b id="actualRuns">—</b><span>Actual faulty executions</span></div><div><b id="predictionRuns">—</b><span>Prediction simulations</span></div></div><div id="rankings" class="ranking-list"></div></section>
+    <section class="panel"><div class="panel-heading"><div><div class="eyebrow">LIVE ALGORITHM TRACE</div><h2>Adaptive testing</h2></div><span id="iterationCount" class="count">0 iterations</span></div><div id="eventList" class="event-list"><div class="empty">AFTS events will appear here as the backend emits them.</div></div></section>
+    <section class="panel action-panel"><div class="eyebrow">VALIDATION PIPELINE</div><h2>Repair and verification</h2><p>Repair is enabled only when AFTS leaves one supported hypothesis. Stage 5 uses a separate holdout set.</p><div class="actions"><button id="repairBtn" disabled>Attempt restricted repair</button><button id="verifyBtn" disabled>Run Stage 5 verification</button><button id="exportBtn" disabled>Export report</button></div><div id="repairResult" class="result-box">No repair attempted.</div><div id="verificationResult" class="result-box">No independent verification yet.</div></section>
+  </div>
+</section>
+<footer>Diagnosis is limited to the implemented fault model and available BENCH test space. A unique hypothesis is not physical fault certainty; Stage 5 is sampled verification, not formal equivalence proof.</footer>
+</main><script src="/app.js"></script>
+</body></html>
