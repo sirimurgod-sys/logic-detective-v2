@@ -5,6 +5,7 @@ from .comparison import (
     CircuitComparisonError, CircuitComparisonResult, TestCaseComparison, compare_circuits,
 )
 from .simulator import CircuitSimulator, SimulationError, SimulationResult
+from .fault_simulator import FaultAwareCircuitSimulator
 from .vectors import (
     ExpectedOutput,
     TestVector,
@@ -21,6 +22,7 @@ __all__ = [
     "CircuitComparisonError",
     "CircuitComparisonResult",
     "ExpectedOutput",
+    "FaultAwareCircuitSimulator",
     "GateEvaluationError",
     "SimulationError",
     "SimulationResult",
