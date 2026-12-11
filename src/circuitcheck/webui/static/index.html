@@ -25,6 +25,38 @@
     <section class="panel action-panel"><div class="eyebrow">VALIDATION PIPELINE</div><h2>Repair and verification</h2><p>Repair is enabled only when AFTS leaves one supported hypothesis. Stage 5 uses a separate holdout set.</p><div class="actions"><button id="repairBtn" disabled>Attempt restricted repair</button><button id="verifyBtn" disabled>Run Stage 5 verification</button><button id="exportBtn" disabled>Export report</button></div><div id="repairResult" class="result-box">No repair attempted.</div><div id="verificationResult" class="result-box">No independent verification yet.</div></section>
   </div>
 </section>
+
+<section class="panel tester-panel">
+  <div class="panel-heading">
+    <div>
+      <div class="eyebrow">MODE B · FABRICATED CHIP DIAGNOSIS</div>
+      <h2>Tester-Log Diagnosis</h2>
+    </div>
+    <span class="count">No faulty BENCH required</span>
+  </div>
+
+  <p>Use the golden reference circuit and actual measured outputs imported from tester logs.</p>
+
+  <div class="tester-controls">
+    <div class="upload">
+      <label for="testerFile">Upload tester CSV</label>
+      <input id="testerFile" type="file" accept=".csv">
+      <span id="testerFileName">No tester log loaded</span>
+    </div>
+    <button id="testerAnalyzeBtn" class="primary" disabled>
+      Run tester-log diagnosis
+    </button>
+  </div>
+
+  <div id="testerStatus" class="result-box">
+    Upload a tester CSV to begin.
+  </div>
+
+  <div id="testerResults" class="tester-results">
+    <div class="empty">Tester-log diagnosis results will appear here.</div>
+  </div>
+</section>
+
 <footer>Diagnosis is limited to the implemented fault model and available BENCH test space. A unique hypothesis is not physical fault certainty; Stage 5 is sampled verification, not formal equivalence proof.</footer>
 </main><script src="/app.js"></script>
 </body></html>

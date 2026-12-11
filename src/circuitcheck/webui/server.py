@@ -9,9 +9,18 @@ from urllib.parse import urlparse
 
 from circuitcheck import BenchParser
 from circuitcheck.adaptive import diagnose_adaptive
+from circuitcheck.diagnosis.tester_log_diagnosis import diagnose_tester_log
+from circuitcheck.innovation.tester_log import load_tester_csv_text
 from circuitcheck.repair import repair_from_diagnosis
-from circuitcheck.simulation import compare_circuits, generate_pattern_test_vectors, generate_test_vectors
-from circuitcheck.verification import verify_repaired_circuit, render_final_verification_report
+from circuitcheck.simulation import (
+    compare_circuits,
+    generate_pattern_test_vectors,
+    generate_test_vectors,
+)
+from circuitcheck.verification import (
+    render_final_verification_report,
+    verify_repaired_circuit,
+)
 
 STATIC = Path(__file__).with_name("static")
 
@@ -31,6 +40,12 @@ class AppState:
         self.error = None
         self.status = "Load a golden and faulty BENCH circuit to begin."
         self.max_tests = 12
+        self.tester_log_name = None
+        self.tester_log_observations = None
+        self.tester_log_diagnosis = None
+        self.tester_log_running = False
+        self.tester_log_error = None
+        self.tester_log_status = "Upload a tester CSV to begin."
 
     def push_event(self, event):
         with self.lock:
@@ -50,6 +65,20 @@ class AppState:
                 "repair": repair_to_json(self.repair),
                 "verification": verification_to_json(self.verification),
                 "max_tests": self.max_tests,
+                "tester_log": {
+                    "filename": self.tester_log_name,
+                    "observation_count": (
+                        len(self.tester_log_observations)
+                        if self.tester_log_observations is not None
+                        else 0
+                    ),
+                    "running": self.tester_log_running,
+                    "error": self.tester_log_error,
+                    "status": self.tester_log_status,
+                    "diagnosis": tester_log_diagnosis_to_json(
+                        self.tester_log_diagnosis
+                    ),
+                },
             }
 
 
@@ -63,21 +92,83 @@ def circuit_to_json(circuit, filename=None):
         "filename": filename,
         "inputs": [s.name for s in circuit.primary_inputs],
         "outputs": [s.name for s in circuit.primary_outputs],
-        "gates": [{"output": g.output.name, "type": g.gate_type.value,
-                   "inputs": [s.name for s in g.inputs]} for g in circuit.topological_order],
+        "gates": [
+            {
+                "output": g.output.name,
+                "type": g.gate_type.value,
+                "inputs": [s.name for s in g.inputs],
+            }
+            for g in circuit.topological_order
+        ],
     }
 
 
+def upload_tester_log(filename, content):
+    observations = load_tester_csv_text(content)
+    with STATE.lock:
+        STATE.tester_log_name = filename
+        STATE.tester_log_observations = tuple(observations)
+        STATE.tester_log_diagnosis = None
+        STATE.tester_log_error = None
+        STATE.tester_log_status = (
+            f"Loaded {len(observations)} tester observations."
+        )
+        return STATE.snapshot()
+
+
+def start_tester_log_analysis():
+    with STATE.lock:
+        if STATE.reference is None:
+            raise ValueError("Load a golden reference BENCH first.")
+        if not STATE.tester_log_observations:
+            raise ValueError("Upload a tester CSV first.")
+        if STATE.running or STATE.tester_log_running:
+            raise ValueError("Another diagnosis is already running.")
+
+        reference = STATE.reference
+        observations = STATE.tester_log_observations
+        STATE.tester_log_running = True
+        STATE.tester_log_error = None
+        STATE.tester_log_status = "Running tester-log diagnosis..."
+
+    def worker():
+        try:
+            result = diagnose_tester_log(reference, observations)
+        except Exception as exc:
+            with STATE.lock:
+                STATE.tester_log_running = False
+                STATE.tester_log_error = f"{type(exc).__name__}: {exc}"
+                STATE.tester_log_status = "Tester-log diagnosis failed."
+        else:
+            with STATE.lock:
+                STATE.tester_log_diagnosis = result
+                STATE.tester_log_running = False
+                STATE.tester_log_status = "Tester-log diagnosis completed."
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+
+
 def event_to_json(event):
-    vector = ({s.name: int(v) for s, v in event.vector.assignments}
-              if event.vector is not None else None)
+    vector = (
+        {s.name: int(v) for s, v in event.vector.assignments}
+        if event.vector is not None
+        else None
+    )
     return {
-        "kind": event.kind, "message": event.message, "iteration": event.iteration,
-        "vector": vector, "predicted_signatures": {
+        "kind": event.kind,
+        "message": event.message,
+        "iteration": event.iteration,
+        "vector": vector,
+        "predicted_signatures": {
             label: {name: int(value) for name, value in signature}
-            for label, signature in event.predicted_signatures},
-        "actual_signature": {name: int(value) for name, value in event.actual_signature},
-        "eliminated": list(event.eliminated), "remaining": list(event.remaining),
+            for label, signature in event.predicted_signatures
+        },
+        "actual_signature": {
+            name: int(value) for name, value in event.actual_signature
+        },
+        "eliminated": list(event.eliminated),
+        "remaining": list(event.remaining),
         "selection_reason": event.selection_reason,
         "candidate_vectors_evaluated": event.candidate_vectors_evaluated,
         "largest_partition": event.largest_partition,
@@ -92,19 +183,30 @@ def diagnosis_to_json(result):
         return None
     a = result.adaptive
     return {
-        "status": a.status.value, "reason": a.reason,
+        "status": a.status.value,
+        "reason": a.reason,
         "initial_hypotheses": [h.label for h in a.initial_hypotheses],
-        "after_initial_evidence": [h.label for h in a.hypotheses_after_initial_evidence],
+        "after_initial_evidence": [
+            h.label for h in a.hypotheses_after_initial_evidence
+        ],
         "remaining": [h.label for h in a.remaining_hypotheses],
-        "eliminated_initial": [h.label for h in a.eliminated_by_initial_evidence],
+        "eliminated_initial": [
+            h.label for h in a.eliminated_by_initial_evidence
+        ],
         "candidate_pool_size": a.candidate_pool_size,
         "candidate_pool_exhaustive": a.candidate_pool_exhaustive,
         "prediction_simulations": a.prediction_simulations,
         "actual_faulty_executions": a.actual_faulty_executions,
         "elapsed_seconds": round(a.elapsed_seconds, 6),
-        "rankings": [{"rank": x.rank, "gate": x.gate.output.name,
-                      "gate_type": x.gate.gate_type.value,
-                      "score": round(x.score, 4)} for x in result.rankings],
+        "rankings": [
+            {
+                "rank": x.rank,
+                "gate": x.gate.output.name,
+                "gate_type": x.gate.gate_type.value,
+                "score": round(x.score, 4),
+            }
+            for x in result.rankings
+        ],
         "training_vectors": [vector_to_json(v) for v in result.training_vectors],
     }
 
@@ -113,6 +215,78 @@ def vector_to_json(vector):
     return {s.name: int(v) for s, v in vector.assignments}
 
 
+def tester_log_diagnosis_to_json(result):
+    """Serialize tester-log diagnosis results for the browser UI."""
+    if result is None:
+        return None
+
+    comparison = result.comparison
+    recommendation = result.next_test_recommendation
+
+    cases = []
+    for index, case in enumerate(comparison.cases, start=1):
+        cases.append({
+            "test_number": index,
+            "vector": vector_to_json(case.vector),
+            "expected_outputs": {
+                signal.name: int(value)
+                for signal, value in case.expected_outputs.items()
+            },
+            "actual_outputs": {
+                signal.name: int(value)
+                for signal, value in case.actual_outputs.items()
+            },
+            "mismatches": [
+                signal.name for signal in case.mismatching_outputs
+            ],
+            "passed": case.passed,
+        })
+
+    predicted_outputs = {
+        label: {
+            signal.name: int(value) for signal, value in outputs
+        }
+        for label, outputs in recommendation.predicted_outputs
+    }
+
+    return {
+        "checked_count": len(comparison.cases),
+        "passed_count": comparison.passed_count,
+        "failed_count": comparison.failed_count,
+        "cases": cases,
+        "rankings": [
+            {
+                "rank": item.rank,
+                "gate": item.gate.output.name,
+                "gate_type": item.gate.gate_type.value,
+                "score": item.score,
+            }
+            for item in result.rankings
+        ],
+        "hypotheses": [item.label for item in result.hypotheses],
+        "remaining_hypotheses": [
+            item.label for item in result.remaining_hypotheses
+        ],
+        "recommendation": {
+            "status": recommendation.status,
+            "reason": recommendation.reason,
+            "vector": (
+                vector_to_json(recommendation.recommended_vector)
+                if recommendation.recommended_vector is not None
+                else None
+            ),
+            "predicted_outputs": predicted_outputs,
+            "largest_partition": recommendation.largest_partition,
+            "separated_pairs": recommendation.separated_pairs,
+            "candidate_vectors_evaluated": (
+                recommendation.candidate_vectors_evaluated
+            ),
+            "prediction_simulations": recommendation.prediction_simulations,
+            "candidate_pool_exhaustive": (
+    recommendation.candidate_pool_exhaustive
+),
+},
+}
 def repair_to_json(result):
     if result is None:
         return None
@@ -173,7 +347,7 @@ def start_analysis(max_tests=12):
         STATE.events = []
         STATE.diagnosis = STATE.repair = STATE.verification = None
         STATE.max_tests = max(0, min(int(max_tests), 256))
-        STATE.status = "Starting AFTS diagnosis…"
+        STATE.status = "Starting AFTS diagnosisΓÇª"
 
     def worker():
         try:
@@ -189,7 +363,7 @@ def start_analysis(max_tests=12):
                 max_prediction_simulations=250_000, on_event=STATE.push_event)
             with STATE.lock:
                 STATE.diagnosis = result
-                STATE.status = f"AFTS finished: {result.adaptive.status.value} — {result.adaptive.reason}"
+                STATE.status = f"AFTS finished: {result.adaptive.status.value} ΓÇö {result.adaptive.reason}"
         except Exception as exc:
             with STATE.lock:
                 STATE.error = f"{type(exc).__name__}: {exc}"
@@ -236,7 +410,7 @@ def attempt_stage5():
     result = verify_repaired_circuit(ref, repair, holdout)
     with STATE.lock:
         STATE.verification = result
-        STATE.status = "Stage 5 PASS." if result.passed else "Stage 5 FAIL — do not declare the repair verified."
+        STATE.status = "Stage 5 PASS." if result.passed else "Stage 5 FAIL ΓÇö do not declare the repair verified."
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -272,6 +446,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             body = self._body(); path = urlparse(self.path).path
+
+            if path == "/api/tester-upload":
+                filename = body.get("filename", "tester_log.csv")
+                content = body.get("content", "")
+                snapshot = upload_tester_log(filename, content)
+                self._send(200, {"ok": True, "state": snapshot})
+                return
+
+            if path == "/api/tester-analyze":
+                start_tester_log_analysis()
+                self._send(202, {"ok": True})
+                return
+
             if path == "/api/upload":
                 kind = body.get("kind"); content = body.get("content", "")
                 if kind not in ("reference", "faulty"): raise ValueError("kind must be 'reference' or 'faulty'.")

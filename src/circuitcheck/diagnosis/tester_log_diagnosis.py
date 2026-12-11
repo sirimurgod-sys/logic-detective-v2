@@ -1,8 +1,11 @@
 
-"""Tester-log-driven comparison against a golden reference circuit."""
-from dataclasses import dataclass
+"""Tester-log-driven comparison and adaptive diagnosis."""
+from __future__ import annotations
+
 from collections.abc import Iterable
+from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from circuitcheck.core import Circuit, Signal
 from circuitcheck.diagnosis.cpt import CPTResult, run_cpt
@@ -21,6 +24,11 @@ from circuitcheck.simulation import (
     TestCaseComparison,
     TestVector,
 )
+
+if TYPE_CHECKING:
+    from circuitcheck.adaptive.tester_log_afts import (
+        TesterLogAFTSRecommendation,
+    )
 
 
 def _make_test_vector(
@@ -112,63 +120,99 @@ def compare_tester_csv(
     """Load a tester CSV and compare its observations against the reference."""
     observations = load_tester_csv(csv_path)
     return compare_tester_observations(reference, observations)
+
+
 @dataclass(frozen=True, slots=True)
 class TesterLogDiagnosisResult:
+    """Combined tester-log diagnosis and adaptive recommendation."""
+
     comparison: CircuitComparisonResult
     cpt: CPTResult
     rankings: tuple[GateRanking, ...]
     hypotheses: tuple[FaultHypothesis, ...]
     remaining_hypotheses: tuple[FaultHypothesis, ...]
+    next_test_recommendation: TesterLogAFTSRecommendation
+
 
 def diagnose_tester_log(
     reference: Circuit,
     observations: Iterable[TesterObservation],
+    *,
+    candidate_vectors: Iterable[TestVector] | None = None,
+    max_candidate_vectors: int = 65_536,
+    max_prediction_simulations: int = 250_000,
+    seed: int = 2026,
 ) -> TesterLogDiagnosisResult:
-    """Diagnose tester observations using single-gate substitution hypotheses."""
+    """Diagnose tester observations and recommend the next informative test.
+
+    Actual tester measurements are used to filter hypotheses.
+    AFTS predictions are kept separate from physical measurements.
+    """
+    # Local import avoids introducing an eager dependency between
+    # the diagnosis and adaptive package initialization.
+    from circuitcheck.adaptive.tester_log_afts import (
+        recommend_next_tester_vector,
+    )
 
     comparison = compare_tester_observations(reference, observations)
 
     if comparison.failed_count == 0:
-        return TesterLogDiagnosisResult(
-            comparison=comparison,
-            cpt=CPTResult((), (), ()),
-            rankings=(),
-            hypotheses=(),
-            remaining_hypotheses=(),
+        cpt = CPTResult((), (), ())
+        rankings = ()
+        hypotheses = ()
+        survivors = ()
+    else:
+        cpt = run_cpt(reference, comparison)
+        rankings = rank_gates(reference, cpt.suspect_gates)
+
+        hypotheses = generate_gate_substitution_hypotheses(
+            reference, cpt.suspect_gates
         )
 
-    cpt = run_cpt(reference, comparison)
-    rankings = rank_gates(reference, cpt.suspect_gates)
+        survivors_list = []
 
-    hypotheses = generate_gate_substitution_hypotheses(
-        reference, cpt.suspect_gates
+        for hypothesis in hypotheses:
+            candidate = hypothesis.apply(reference)
+            consistent = True
+
+            for case in comparison.cases:
+                predicted = CircuitSimulator.simulate(
+                    candidate, case.vector.as_dict()
+                ).output_values
+
+                if any(
+                    predicted[signal] != case.actual_outputs[signal]
+                    for signal in reference.primary_outputs
+                ):
+                    consistent = False
+                    break
+
+            if consistent:
+                survivors_list.append(hypothesis)
+
+        survivors = tuple(survivors_list)
+
+    # Every vector already present in the tester log is excluded
+    # from the next-test candidate pool.
+    previously_tested = tuple(
+        case.vector for case in comparison.cases
     )
 
-    survivors = []
-
-    for hypothesis in hypotheses:
-        candidate = hypothesis.apply(reference)
-        consistent = True
-
-        for case in comparison.cases:
-            predicted = CircuitSimulator.simulate(
-                candidate, case.vector.as_dict()
-            ).output_values
-
-            if any(
-                predicted[signal] != case.actual_outputs[signal]
-                for signal in reference.primary_outputs
-            ):
-                consistent = False
-                break
-
-        if consistent:
-            survivors.append(hypothesis)
+    recommendation = recommend_next_tester_vector(
+        reference,
+        survivors,
+        previously_tested_vectors=previously_tested,
+        candidate_vectors=candidate_vectors,
+        max_candidate_vectors=max_candidate_vectors,
+        max_prediction_simulations=max_prediction_simulations,
+        seed=seed,
+    )
 
     return TesterLogDiagnosisResult(
         comparison=comparison,
         cpt=cpt,
         rankings=rankings,
         hypotheses=hypotheses,
-        remaining_hypotheses=tuple(survivors),
+        remaining_hypotheses=survivors,
+        next_test_recommendation=recommendation,
     )
