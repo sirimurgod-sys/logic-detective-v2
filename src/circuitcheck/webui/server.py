@@ -10,6 +10,9 @@ from urllib.parse import urlparse
 from circuitcheck import BenchParser
 from circuitcheck.adaptive import diagnose_adaptive
 from circuitcheck.diagnosis.tester_log_diagnosis import diagnose_tester_log
+from circuitcheck.diagnosis.single_gate_multi_fault_afts import (
+    diagnose_single_gate_multi_fault_with_afts,
+)
 from circuitcheck.innovation.tester_log import load_tester_csv_text
 from circuitcheck.repair import repair_from_diagnosis
 from circuitcheck.simulation import (

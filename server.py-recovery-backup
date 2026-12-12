@@ -1,0 +1,285 @@
+from __future__ import annotations
+
+import json
+import threading
+import traceback
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+from circuitcheck import BenchParser
+from circuitcheck.adaptive import diagnose_adaptive
+from circuitcheck.diagnosis.single_gate_multi_fault_afts import (
+    diagnose_single_gate_multi_fault_with_afts,
+)
+from circuitcheck.diagnosis.tester_log_diagnosis import diagnose_tester_log
+from circuitcheck.innovation.tester_log import load_tester_csv_text
+from circuitcheck.repair import repair_from_diagnosis
+from circuitcheck.simulation import (
+    compare_circuits,
+    generate_pattern_test_vectors,
+    generate_test_vectors,
+)
+from circuitcheck.verification import (
+    render_final_verification_report,
+    verify_repaired_circuit,
+)
+
+STATIC = Path(__file__).with_name("static")
+
+
+class AppState:
+    def __init__(self):
+        self.lock = threading.RLock()
+        self.reference = None
+        self.faulty = None
+        self.reference_name = None
+        self.faulty_name = None
+        self.diagnosis = None
+        self.repair = None
+        self.verification = None
+        self.events = []
+        self.running = False
+        self.error = None
+        self.status = "Load a golden and faulty BENCH circuit to begin."
+        self.max_tests = 12
+
+        self.tester_log_name = None
+        self.tester_log_observations = None
+        self.tester_log_diagnosis = None
+        self.tester_log_running = False
+        self.tester_log_error = None
+        self.tester_log_status = "Upload a tester CSV to begin."
+
+        self.multi_fault_result = None
+        self.multi_fault_gate_output = None
+        self.multi_fault_running = False
+        self.multi_fault_error = None
+        self.multi_fault_status = (
+            "Select a gate and upload tester observations to begin."
+        )
+
+    def push_event(self, event):
+        with self.lock:
+            self.events.append(event_to_json(event))
+            self.status = event.message
+
+    def snapshot(self):
+        with self.lock:
+            return {
+                "reference": circuit_to_json(self.reference, self.reference_name),
+                "faulty": circuit_to_json(self.faulty, self.faulty_name),
+                "running": self.running,
+                "status": self.status,
+                "error": self.error,
+                "events": list(self.events),
+                "diagnosis": diagnosis_to_json(self.diagnosis),
+                "repair": repair_to_json(self.repair),
+                "verification": verification_to_json(self.verification),
+                "max_tests": self.max_tests,
+                "tester_log": {
+                    "filename": self.tester_log_name,
+                    "observation_count": (
+                        len(self.tester_log_observations)
+                        if self.tester_log_observations is not None
+                        else 0
+                    ),
+                    "running": self.tester_log_running,
+                    "error": self.tester_log_error,
+                    "status": self.tester_log_status,
+                    "diagnosis": tester_log_diagnosis_to_json(
+                        self.tester_log_diagnosis
+                    ),
+                },
+                "multi_fault": {
+                    "gate_output": self.multi_fault_gate_output,
+                    "running": self.multi_fault_running,
+                    "error": self.multi_fault_error,
+                    "status": self.multi_fault_status,
+                    "result": multi_fault_result_to_json(
+                        self.multi_fault_result
+                    ),
+                },
+            }
+
+
+STATE = AppState()
+
+
+def circuit_to_json(circuit, filename=None):
+    if circuit is None:
+        return None
+    return {
+        "filename": filename,
+        "inputs": [s.name for s in circuit.primary_inputs],
+        "outputs": [s.name for s in circuit.primary_outputs],
+        "gates": [
+            {
+                "output": g.output.name,
+                "type": g.gate_type.value,
+                "inputs": [s.name for s in g.inputs],
+            }
+            for g in circuit.topological_order
+        ],
+    }
+
+
+def upload_tester_log(filename, content):
+    observations = load_tester_csv_text(content)
+    with STATE.lock:
+        STATE.tester_log_name = filename
+        STATE.tester_log_observations = tuple(observations)
+        STATE.tester_log_diagnosis = None
+        STATE.multi_fault_result = None
+        STATE.multi_fault_gate_output = None
+        STATE.multi_fault_error = None
+        STATE.multi_fault_status = (
+            "Tester observations changed. Run multi-fault diagnosis again."
+        )
+        STATE.tester_log_error = None
+        STATE.tester_log_status = (
+            f"Loaded {len(observations)} tester observations."
+        )
+    return STATE.snapshot()
+
+
+def start_tester_log_analysis():
+    with STATE.lock:
+        if STATE.reference is None:
+            raise ValueError("Load a golden reference BENCH first.")
+        if not STATE.tester_log_observations:
+            raise ValueError("Upload a tester CSV first.")
+        if (
+            STATE.running
+            or STATE.tester_log_running
+            or STATE.multi_fault_running
+        ):
+            raise ValueError("Another diagnosis is already running.")
+
+        reference = STATE.reference
+        observations = STATE.tester_log_observations
+        STATE.tester_log_running = True
+        STATE.tester_log_error = None
+        STATE.tester_log_status = "Running tester-log diagnosis..."
+
+    def worker():
+        try:
+            result = diagnose_tester_log(reference, observations)
+        except Exception as exc:
+            with STATE.lock:
+                STATE.tester_log_running = False
+                STATE.tester_log_error = f"{type(exc).__name__}: {exc}"
+                STATE.tester_log_status = "Tester-log diagnosis failed."
+        else:
+            with STATE.lock:
+                STATE.tester_log_diagnosis = result
+                STATE.tester_log_running = False
+                STATE.tester_log_status = "Tester-log diagnosis completed."
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+
+
+def start_multi_fault_analysis(
+    gate_output,
+    max_simultaneous_faults=2,
+    max_hypotheses=10000,
+):
+    with STATE.lock:
+        if STATE.reference is None:
+            raise ValueError("Load a golden reference BENCH first.")
+        if not STATE.tester_log_observations:
+            raise ValueError("Upload a tester CSV first.")
+        if not gate_output:
+            raise ValueError("Select a gate in the circuit explorer first.")
+        if (
+            STATE.running
+            or STATE.tester_log_running
+            or STATE.multi_fault_running
+        ):
+            raise ValueError("Another diagnosis is already running.")
+
+        gate = STATE.reference.get_driver(gate_output)
+        if gate is None:
+            raise ValueError(
+                "The selected gate was not found in the reference circuit."
+            )
+
+        reference = STATE.reference
+        observations = STATE.tester_log_observations
+        STATE.multi_fault_gate_output = gate_output
+        STATE.multi_fault_result = None
+        STATE.multi_fault_error = None
+        STATE.multi_fault_running = True
+        STATE.multi_fault_status = (
+            "Running single-gate multi-fault diagnosis..."
+        )
+
+    def worker():
+        try:
+            result = diagnose_single_gate_multi_fault_with_afts(
+                reference,
+                observations,
+                gate_output,
+                max_simultaneous_faults=int(max_simultaneous_faults),
+                max_hypotheses=int(max_hypotheses),
+            )
+        except Exception as exc:
+            with STATE.lock:
+                STATE.multi_fault_running = False
+                STATE.multi_fault_error = f"{type(exc).__name__}: {exc}"
+                STATE.multi_fault_status = "Multi-fault diagnosis failed."
+        else:
+            with STATE.lock:
+                STATE.multi_fault_result = result
+                STATE.multi_fault_running = False
+                STATE.multi_fault_status = "Multi-fault diagnosis completed."
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+
+
+def event_to_json(event):
+    vector = (
+        {s.name: int(v) for s, v in event.vector.assignments}
+        if event.vector is not None
+        else None
+    )
+    return {
+        "kind": event.kind,
+        "message": event.message,
+        "iteration": event.iteration,
+        "vector": vector,
+        "predicted_signatures": {
+            label: {name: int(value) for name, value in signature}
+            for label, signature in event.predicted_signatures
+        },
+        "actual_signature": {
+            name: int(value) for name, value in event.actual_signature
+        },
+        "eliminated": list(event.eliminated),
+        "remaining": list(event.remaining),
+        "selection_reason": event.selection_reason,
+        "candidate_vectors_evaluated": event.candidate_vectors_evaluated,
+        "largest_partition": event.largest_partition,
+        "separated_pairs": event.separated_pairs,
+        "prediction_simulations": event.prediction_simulations,
+        "estimated_prediction_cost": event.estimated_prediction_cost,
+    }
+
+
+def diagnosis_to_json(result):
+    if result is None:
+        return None
+    a = result.adaptive
+    return {
+        "status": a.status.value,
+        "reason": a.reason,
+        "initial_hypotheses": [h.label for h in a.initial_hypotheses],
+        "after_initial_evidence": [
+            h.label for h in a.hypotheses_after_initial_evidence
+        ],
+        "remaining": [h.label for h in a.remaining_hypotheses],
+        "eliminated_initial": [
+            h.label for h in a.eliminated_by_initial_evidence
+        ],
